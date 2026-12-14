@@ -1,14 +1,9 @@
 import { paginate, type Role } from "@hms/shared";
-import { toPublicUser, type PublicUser } from "../auth/auth.types.js";
+import { toAdminUserView, type AdminUserView, type UserRecord } from "./users.types.js";
 import { hashPassword } from "../auth/auth.security.js";
 import { conflict, forbidden, notFound } from "../../common/errors.js";
 import type { UsersRepository } from "./users.repository.js";
-import type {
-  CreateUserInput,
-  ListUsersQuery,
-  UpdateUserInput,
-} from "./users.validator.js";
-import type { UserRecord } from "./users.types.js";
+import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from "./users.validator.js";
 
 /**
  * User administration: admin provisioning of any role, filtered listing,
@@ -22,7 +17,7 @@ import type { UserRecord } from "./users.types.js";
 export class UsersService {
   constructor(private readonly repository: UsersRepository) {}
 
-  async createUser(input: CreateUserInput): Promise<PublicUser> {
+  async createUser(input: CreateUserInput): Promise<AdminUserView> {
     const existing = await this.repository.findUserByEmail(input.email);
     if (existing) {
       throw conflict("An account with this email already exists");
@@ -35,7 +30,7 @@ export class UsersService {
       gender: input.gender,
       role: input.role,
     });
-    return toPublicUser(user);
+    return toAdminUserView(user);
   }
 
   async listUsers(query: ListUsersQuery) {
@@ -47,30 +42,26 @@ export class UsersService {
       ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
     });
     return paginate(
-      users.map((user) => toPublicUser(user)),
+      users.map((user) => toAdminUserView(user)),
       { page: query.page, limit: query.limit, total },
     );
   }
 
-  async getUser(id: string): Promise<PublicUser> {
-    return toPublicUser(await this.requireUser(id));
+  async getUser(id: string): Promise<AdminUserView> {
+    return toAdminUserView(await this.requireUser(id));
   }
 
-  async updateProfile(userId: string, input: UpdateUserInput): Promise<PublicUser> {
+  async updateProfile(userId: string, input: UpdateUserInput): Promise<AdminUserView> {
     const updated = await this.repository.updateUser(userId, {
       ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
       ...(input.phone !== undefined ? { phone: input.phone } : {}),
       ...(input.gender !== undefined ? { gender: input.gender } : {}),
     });
     if (!updated) throw notFound("User");
-    return toPublicUser(updated);
+    return toAdminUserView(updated);
   }
 
-  async assignRole(
-    actorId: string,
-    targetId: string,
-    role: Role,
-  ): Promise<PublicUser> {
+  async assignRole(actorId: string, targetId: string, role: Role): Promise<AdminUserView> {
     if (actorId === targetId) {
       throw forbidden("You cannot change your own role");
     }
@@ -80,10 +71,10 @@ export class UsersService {
     }
     const updated = await this.repository.updateUserRole(targetId, role);
     if (!updated) throw notFound("User");
-    return toPublicUser(updated);
+    return toAdminUserView(updated);
   }
 
-  async setActive(actorId: string, targetId: string, isActive: boolean): Promise<PublicUser> {
+  async setActive(actorId: string, targetId: string, isActive: boolean): Promise<AdminUserView> {
     if (actorId === targetId) {
       throw forbidden("You cannot change your own account status");
     }
@@ -93,7 +84,7 @@ export class UsersService {
     }
     const updated = await this.repository.updateUser(targetId, { isActive });
     if (!updated) throw notFound("User");
-    return toPublicUser(updated);
+    return toAdminUserView(updated);
   }
 
   private async requireUser(id: string): Promise<UserRecord> {
