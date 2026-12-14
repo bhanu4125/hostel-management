@@ -1,0 +1,225 @@
+import type { Role } from "@hms/shared";
+import type { ApiErrorBody, ApiSuccess } from "@hms/shared";
+import { tokenStore, type TokenStore } from "./token-store";
+
+/** Normalized error thrown for every non-2xx API response. */
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+    if (details !== undefined) {
+      this.details = details;
+    }
+  }
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  role: Role;
+}
+
+export interface AuthSession {
+  user: AuthUser;
+  tokens: {
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+    tokenType: "Bearer";
+  };
+}
+
+export interface ApiClientOptions {
+  baseUrl: string;
+  tokenStore?: TokenStore;
+  fetchFn?: typeof fetch;
+  onAuthFailure?: () => void;
+}
+
+export interface RequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+}
+
+type FetchFn = typeof fetch;
+
+/**
+ * Typed fetch client for the HMS envelope API.
+ *
+ * - Unwraps `{ success: true, data }` and normalizes `{ success: false }`
+ *   into `ApiClientError` with the server's stable code/status/details.
+ * - Attaches the stored Bearer token when present.
+ * - On 401 (except from the refresh endpoint itself) performs exactly one
+ *   deduplicated refresh — concurrent 401s share a single in-flight
+ *   refresh — then retries the original request once with the new token.
+ *   Refresh failure clears stored tokens and invokes `onAuthFailure`.
+ */
+export class ApiClient {
+  private readonly baseUrl: string;
+  private readonly tokens: TokenStore;
+  private readonly fetchFn: FetchFn;
+  private readonly onAuthFailure: (() => void) | undefined;
+  private refreshPromise: Promise<boolean> | null = null;
+
+  constructor(options: ApiClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/$/, "");
+    this.tokens = options.tokenStore ?? tokenStore;
+    this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));
+    this.onAuthFailure = options.onAuthFailure;
+  }
+
+  get<T>(path: string, options?: RequestOptions): Promise<T> {
+    return this.request<T>(path, { ...options, method: "GET" });
+  }
+
+  post<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+    return this.request<T>(path, { ...options, method: "POST", body });
+  }
+
+  patch<T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+    return this.request<T>(path, { ...options, method: "PATCH", body });
+  }
+
+  delete<T>(path: string, options?: RequestOptions): Promise<T> {
+    return this.request<T>(path, { ...options, method: "DELETE" });
+  }
+
+  login(email: string, password: string): Promise<AuthSession> {
+    return this.post<AuthSession>("/auth/login", { email, password });
+  }
+
+  logout(): Promise<{ loggedOut: true }> {
+    return this.post<{ loggedOut: true }>("/auth/logout", {
+      refreshToken: this.tokens.getRefreshToken(),
+    });
+  }
+
+  async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    return this.execute<T>(path, options, false);
+  }
+
+  private async execute<T>(path: string, options: RequestOptions, isRetry: boolean): Promise<T> {
+    const response = await this.fetchFn(`${this.baseUrl}${path}`, this.buildInit(options));
+    const payload: unknown = await parseJsonBody(response);
+
+    if (response.status === 401 && !isRetry && !path.startsWith("/auth/refresh")) {
+      const refreshed = await this.refreshOnce();
+      if (refreshed) {
+        return this.execute<T>(path, options, true);
+      }
+    }
+
+    if (!response.ok) {
+      throw toApiClientError(response, payload);
+    }
+    return unwrapSuccess<T>(payload);
+  }
+
+  private buildInit(options: RequestOptions): RequestInit {
+    const { body, headers, ...rest } = options;
+    const finalHeaders = new Headers(headers);
+    if (body !== undefined && !finalHeaders.has("content-type")) {
+      finalHeaders.set("content-type", "application/json");
+    }
+    const accessToken = this.tokens.getAccessToken();
+    if (accessToken && !finalHeaders.has("authorization")) {
+      finalHeaders.set("authorization", `Bearer ${accessToken}`);
+    }
+    return {
+      ...rest,
+      headers: finalHeaders,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    };
+  }
+
+  private refreshOnce(): Promise<boolean> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.performRefresh().finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    return this.refreshPromise;
+  }
+
+  private async performRefresh(): Promise<boolean> {
+    const refreshToken = this.tokens.getRefreshToken();
+    if (!refreshToken) {
+      return false;
+    }
+    try {
+      const response = await this.fetchFn(`${this.baseUrl}/auth/refresh`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const payload: unknown = await parseJsonBody(response);
+      if (!response.ok || !isSuccessEnvelope<AuthSession>(payload)) {
+        this.tokens.clearTokens();
+        this.onAuthFailure?.();
+        return false;
+      }
+      this.tokens.setTokens({
+        accessToken: payload.data.tokens.accessToken,
+        refreshToken: payload.data.tokens.refreshToken,
+      });
+      return true;
+    } catch {
+      this.tokens.clearTokens();
+      this.onAuthFailure?.();
+      return false;
+    }
+  }
+}
+
+async function parseJsonBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function isSuccessEnvelope<T>(payload: unknown): payload is ApiSuccess<T> {
+  return (
+    payload !== null &&
+    typeof payload === "object" &&
+    (payload as { success?: unknown }).success === true
+  );
+}
+
+function unwrapSuccess<T>(payload: unknown): T {
+  if (isSuccessEnvelope<T>(payload)) {
+    return payload.data;
+  }
+  return payload as T;
+}
+
+function toApiClientError(response: Response, payload: unknown): ApiClientError {
+  if (
+    payload !== null &&
+    typeof payload === "object" &&
+    (payload as { success?: unknown }).success === false
+  ) {
+    const error = (payload as ApiErrorBody).error;
+    return new ApiClientError(response.status, error.code, error.message, error.details);
+  }
+  return new ApiClientError(
+    response.status,
+    "HTTP_ERROR",
+    response.statusText || `Request failed with status ${response.status}`,
+  );
+}
+
+const DEFAULT_BASE_URL = process.env["NEXT_PUBLIC_API_URL"] ?? "http://localhost:4000/api/v1";
+
+/** App-wide client singleton (browser). Tests construct their own instances. */
+export const apiClient = new ApiClient({ baseUrl: DEFAULT_BASE_URL });
