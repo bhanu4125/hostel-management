@@ -7,6 +7,10 @@ import { authenticate } from "./modules/auth/auth.middleware.js";
 import { PrismaAuthRepository } from "./modules/auth/auth.repository.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { AuthService } from "./modules/auth/auth.service.js";
+import { auditLogger } from "./modules/audit/audit.middleware.js";
+import { PrismaAuditRepository } from "./modules/audit/audit.repository.js";
+import { createAuditRouter } from "./modules/audit/audit.routes.js";
+import { AuditService } from "./modules/audit/audit.service.js";
 import { PrismaUsersRepository } from "./modules/users/users.repository.js";
 import { createUsersRouter } from "./modules/users/users.routes.js";
 import { UsersService } from "./modules/users/users.service.js";
@@ -31,7 +35,11 @@ const authRateLimiter = rateLimit({
   prefix: "ratelimit:auth",
 });
 
+const auditService = new AuditService(new PrismaAuditRepository(prisma));
+
 const app = createApp({
+  auditMiddleware: auditLogger(auditService),
+  auditRouter: createAuditRouter(auditService, authenticate(env.JWT_SECRET, repository)),
   authRouter: createAuthRouter(authService, authenticate(env.JWT_SECRET, repository), {
     rateLimiter: authRateLimiter,
   }),

@@ -1,4 +1,4 @@
-import express, { type Express, type Router } from "express";
+import express, { type Express, type RequestHandler, type Router } from "express";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createHealthRouter } from "./modules/health/health.routes.js";
@@ -7,6 +7,9 @@ export interface AppDependencies {
   /** Auth router built by the caller (index.ts wires Prisma; tests use in-memory). */
   authRouter?: Router;
   usersRouter?: Router;
+  auditRouter?: Router;
+  /** Applied before feature routers so it can observe every mutation. */
+  auditMiddleware?: RequestHandler;
 }
 
 /**
@@ -20,6 +23,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.disable("x-powered-by");
   app.use(express.json());
   app.use(requestLogger());
+  if (deps.auditMiddleware) {
+    app.use(deps.auditMiddleware);
+  }
 
   const healthRouter = createHealthRouter();
   app.use(healthRouter);
@@ -30,6 +36,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.usersRouter) {
     app.use("/api/v1/users", deps.usersRouter);
+  }
+  if (deps.auditRouter) {
+    app.use("/api/v1/audit-logs", deps.auditRouter);
   }
 
   app.use(notFoundHandler);
