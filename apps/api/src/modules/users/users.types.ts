@@ -3,7 +3,25 @@ import type { UserRecord } from "../auth/auth.types.js";
 
 export type Gender = "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
 
+import type { PublicUser } from "../auth/auth.types.js";
+
 export type { UserRecord };
+
+/** Public user plus activation flag, for admin listing/management views. */
+export interface AdminUserView extends PublicUser {
+  isActive: boolean;
+}
+
+export function toAdminUserView(user: UserRecord): AdminUserView {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone,
+    role: user.role,
+    isActive: user.isActive,
+  };
+}
 
 export interface UserListQuery {
   page: number;
