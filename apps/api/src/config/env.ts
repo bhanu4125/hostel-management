@@ -1,0 +1,39 @@
+import { z } from "zod";
+
+/**
+ * Environment validated once at boot. The API refuses to start with a
+ * malformed configuration instead of failing obscurely on first request.
+ * Secrets fall back to clearly-marked development defaults so tests and
+ * local scaffolding run without a hand-written .env; production must set
+ * JWT_SECRET explicitly (enforced by the refine below).
+ */
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  API_PORT: z.coerce.number().int().positive().max(65535).default(4000),
+  DATABASE_URL: z.string().url().optional(),
+  REDIS_URL: z.string().url().optional(),
+  JWT_SECRET: z.string().min(16).default("dev-only-secret-change-me-32-chars"),
+  JWT_ACCESS_EXPIRES_IN: z.string().min(1).default("15m"),
+  JWT_REFRESH_EXPIRES_IN_DAYS: z.coerce.number().int().positive().default(30),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid API environment: ${issues}`);
+  }
+  if (
+    parsed.data.NODE_ENV === "production" &&
+    parsed.data.JWT_SECRET === "dev-only-secret-change-me-32-chars"
+  ) {
+    throw new Error("JWT_SECRET must be set explicitly in production");
+  }
+  return parsed.data;
+}
+
+export const env: Env = parseEnv();
