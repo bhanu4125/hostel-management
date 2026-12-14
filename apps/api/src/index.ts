@@ -1,4 +1,6 @@
 import { PrismaClient } from "@prisma/client";
+import { createKeyValueStore } from "./cache/redis-client.js";
+import { rateLimit } from "./middleware/rate-limit.js";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { authenticate } from "./modules/auth/auth.middleware.js";
@@ -19,8 +21,20 @@ const authService = new AuthService(repository, {
 
 const usersService = new UsersService(new PrismaUsersRepository(prisma));
 
+// Credential endpoints are the brute-force surface: cap them tightly.
+// Redis-backed when REDIS_URL is set, in-memory otherwise.
+const cacheStore = createKeyValueStore(env.REDIS_URL);
+const authRateLimiter = rateLimit({
+  store: cacheStore,
+  windowSeconds: 60,
+  max: 10,
+  prefix: "ratelimit:auth",
+});
+
 const app = createApp({
-  authRouter: createAuthRouter(authService, authenticate(env.JWT_SECRET, repository)),
+  authRouter: createAuthRouter(authService, authenticate(env.JWT_SECRET, repository), {
+    rateLimiter: authRateLimiter,
+  }),
   usersRouter: createUsersRouter(usersService, authenticate(env.JWT_SECRET, repository)),
 });
 
