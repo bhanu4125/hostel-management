@@ -11,7 +11,7 @@ export default function LoginPage() {
       title="Sign in"
       description="Welcome back to the hostel office. Use the email and password from your account."
     >
-      <LoginForm onSuccess={() => router.push("/")} />
+      <LoginForm onSuccess={() => router.push("/dashboard")} />
     </AuthLayout>
   );
 }
