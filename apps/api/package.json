@@ -29,6 +29,7 @@
     "@hms/shared": "workspace:*",
     "@prisma/client": "^6.19.3",
     "express": "^4.22.3",
+    "redis": "^4.7.1",
     "zod": "^3.25.76"
   }
 }
