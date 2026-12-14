@@ -12,3 +12,4 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 apps/api/src/generated
+*.tsbuildinfo
