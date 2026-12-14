@@ -1,0 +1,55 @@
+import type { Request, Response } from "express";
+import { success } from "@hms/shared";
+import { unauthorized } from "../../common/errors.js";
+import type { AuthService } from "./auth.service.js";
+import type { SessionContext } from "./auth.types.js";
+import type { LoginInput, LogoutInput, RefreshInput, RegisterInput } from "./auth.validator.js";
+
+function sessionContext(req: Request): SessionContext {
+  const context: SessionContext = {};
+  if (req.ip) {
+    context.ipAddress = req.ip;
+  }
+  const userAgent = req.header("user-agent");
+  if (userAgent) {
+    context.userAgent = userAgent;
+  }
+  return context;
+}
+
+export class AuthController {
+  constructor(private readonly service: AuthService) {}
+
+  register = async (req: Request, res: Response): Promise<void> => {
+    const result = await this.service.register(req.body as RegisterInput, sessionContext(req));
+    res.status(201).json(success(result));
+  };
+
+  login = async (req: Request, res: Response): Promise<void> => {
+    const result = await this.service.login(req.body as LoginInput, sessionContext(req));
+    res.status(200).json(success(result));
+  };
+
+  refresh = async (req: Request, res: Response): Promise<void> => {
+    const { refreshToken } = req.body as RefreshInput;
+    const result = await this.service.refresh(refreshToken, sessionContext(req));
+    res.status(200).json(success(result));
+  };
+
+  logout = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw unauthorized();
+    }
+    const { refreshToken } = (req.body ?? {}) as LogoutInput;
+    await this.service.logout(req.user.id, refreshToken);
+    res.status(200).json(success({ loggedOut: true }));
+  };
+
+  me = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw unauthorized();
+    }
+    const user = await this.service.getCurrentUser(req.user.id);
+    res.status(200).json(success(user));
+  };
+}

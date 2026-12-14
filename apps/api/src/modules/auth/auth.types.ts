@@ -1,0 +1,76 @@
+import type { Role } from "@hms/shared";
+
+/** Shape attached to `req.user` by the authenticate middleware. */
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+}
+
+/** Internal user record as persisted by the repository. */
+export interface UserRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  passwordHash: string;
+  phone: string | null;
+  role: Role;
+  roleId: string;
+  isActive: boolean;
+}
+
+/** Public projection returned to clients — never includes the password hash. */
+export interface PublicUser {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  role: Role;
+}
+
+export interface RefreshTokenRecord {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  replacedById: string | null;
+}
+
+export interface IssuedTokens {
+  accessToken: string;
+  refreshToken: string;
+  /** Access-token lifetime in seconds, for clients to schedule refreshes. */
+  expiresIn: number;
+  tokenType: "Bearer";
+}
+
+export interface SessionContext {
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export interface AccessTokenPayload {
+  sub: string;
+  email: string;
+  role: Role;
+  iat: number;
+  exp: number;
+}
+
+export interface AuthServiceConfig {
+  jwtSecret: string;
+  accessExpiresIn: string;
+  refreshExpiresInDays: number;
+}
+
+export function toPublicUser(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone,
+    role: user.role,
+  };
+}
