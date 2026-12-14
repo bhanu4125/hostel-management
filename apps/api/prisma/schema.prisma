@@ -1,0 +1,383 @@
+// Hostel Management System — core data model (Phase 1).
+// Conventions: UUID primary keys, createdAt/updatedAt on mutable entities,
+// soft "isActive" flags instead of deletes for operational records, and
+// Decimal(12,2) for all money. Unique rules that depend on row status
+// (e.g. one ACTIVE allocation per bed) are enforced in services with
+// indexed lookups, since plain @@unique cannot express partial indexes.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum RoleName {
+  STUDENT
+  WARDEN
+  CARETAKER
+  MESS_MANAGER
+  ACCOUNTANT
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum AllocationStatus {
+  ACTIVE
+  WAITLISTED
+  ENDED
+  CANCELLED
+}
+
+enum GatePassStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  USED
+  EXPIRED
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  SNACKS
+  DINNER
+}
+
+enum ComplaintCategory {
+  ELECTRICAL
+  PLUMBING
+  CLEANLINESS
+  MESS
+  NOISE
+  INTERNET
+  OTHER
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum FeeInvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum VisitorStatus {
+  EXPECTED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  STATUS_CHANGE
+  LOGIN
+  LOGOUT
+  EXPORT
+}
+
+// ---------------------------------------------------------------------------
+// Identity & access
+// ---------------------------------------------------------------------------
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        RoleName @unique
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  phone        String?
+  gender       Gender    @default(PREFER_NOT_TO_SAY)
+  dateOfBirth  DateTime? @db.Date
+  roleId       String    @db.Uuid
+  role         Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+
+  allocationsAsStudent Allocation[]
+  gatePasses           GatePass[]
+  mealOptOuts          MealOptOut[]
+  complaintsFiled      Complaint[]    @relation("ComplaintStudent")
+  complaintsAssigned   Complaint[]    @relation("ComplaintAssignee")
+  feeInvoices          FeeInvoice[]   @relation("FeeInvoiceStudent")
+  feeInvoicesIssued    FeeInvoice[]   @relation("FeeInvoiceIssuer")
+  visitorsHosted       Visitor[]      @relation("VisitorHost")
+  gatePassesApproved   GatePass[]     @relation("GatePassApprover")
+  refreshTokens        RefreshToken[]
+  auditLogs            AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([roleId])
+  @@index([isActive])
+}
+
+/// Opaque refresh tokens are stored hashed; rotation replaces the row via
+/// `replacedById`. Presenting an already-rotated token signals theft and
+/// the auth service revokes every token for that user.
+model RefreshToken {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @db.Uuid
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String        @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?       @unique @db.Uuid
+  replacedBy   RefreshToken? @relation("TokenRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaced     RefreshToken? @relation("TokenRotation")
+  ipAddress    String?       @db.VarChar(64)
+  userAgent    String?       @db.VarChar(512)
+  createdAt    DateTime      @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// Residency: blocks, floors, rooms, beds, allocations
+// ---------------------------------------------------------------------------
+
+model Block {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  floors      Floor[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Floor {
+  id          String   @id @default(uuid()) @db.Uuid
+  blockId     String   @db.Uuid
+  block       Block    @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  floorNumber Int
+  name        String?
+  isActive    Boolean  @default(true)
+  rooms       Room[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([blockId, floorNumber])
+}
+
+model Room {
+  id         String      @id @default(uuid()) @db.Uuid
+  floorId    String      @db.Uuid
+  floor      Floor       @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  roomNumber String
+  roomType   String      @default("STANDARD")
+  capacity   Int
+  isActive   Boolean     @default(true)
+  beds       Bed[]
+  complaints Complaint[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([floorId, roomNumber])
+  @@index([isActive])
+}
+
+model Bed {
+  id          String       @id @default(uuid()) @db.Uuid
+  roomId      String       @db.Uuid
+  room        Room         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  bedNumber   String
+  label       String?
+  isActive    Boolean      @default(true)
+  allocations Allocation[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([roomId, bedNumber])
+}
+
+model Allocation {
+  id               String           @id @default(uuid()) @db.Uuid
+  studentId        String           @db.Uuid
+  student          User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  bedId            String           @db.Uuid
+  bed              Bed              @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  status           AllocationStatus @default(ACTIVE)
+  startDate        DateTime         @db.Date
+  endDate          DateTime?        @db.Date
+  waitlistPosition Int?
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([studentId, status])
+  @@index([bedId, status])
+  @@index([status, startDate])
+}
+
+// ---------------------------------------------------------------------------
+// Leave, mess, complaints
+// ---------------------------------------------------------------------------
+
+model GatePass {
+  id               String         @id @default(uuid()) @db.Uuid
+  studentId        String         @db.Uuid
+  student          User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reason           String
+  destination      String?
+  exitAt           DateTime
+  expectedReturnAt DateTime
+  actualReturnAt   DateTime?
+  status           GatePassStatus @default(PENDING)
+  approvedById     String?        @db.Uuid
+  approvedBy       User?          @relation("GatePassApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  rejectionReason  String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([studentId, status])
+  @@index([status, exitAt])
+}
+
+model MessMenu {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// 0 = Sunday .. 6 = Saturday, matching JS Date#getDay.
+  dayOfWeek     Int
+  mealType      MealType
+  items         String
+  effectiveFrom DateTime? @db.Date
+  effectiveTo   DateTime? @db.Date
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([dayOfWeek, mealType, isActive])
+}
+
+model MealOptOut {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @db.Uuid
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  mealType  MealType
+  reason    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, date, mealType])
+  @@index([date, mealType])
+}
+
+model Complaint {
+  id              String            @id @default(uuid()) @db.Uuid
+  studentId       String            @db.Uuid
+  student         User              @relation("ComplaintStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  roomId          String?           @db.Uuid
+  room            Room?             @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  category        ComplaintCategory
+  title           String
+  description     String
+  status          ComplaintStatus   @default(OPEN)
+  priority        ComplaintPriority @default(MEDIUM)
+  assignedToId    String?           @db.Uuid
+  assignedTo      User?             @relation("ComplaintAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  resolutionNotes String?
+  resolvedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([status, priority, createdAt])
+  @@index([assignedToId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Money, visitors, audit
+// ---------------------------------------------------------------------------
+
+model FeeInvoice {
+  id            String           @id @default(uuid()) @db.Uuid
+  studentId     String           @db.Uuid
+  student       User             @relation("FeeInvoiceStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  issuedById    String?          @db.Uuid
+  issuedBy      User?            @relation("FeeInvoiceIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  invoiceNumber String           @unique
+  description   String?
+  amount        Decimal          @db.Decimal(12, 2)
+  paidAmount    Decimal          @default(0) @db.Decimal(12, 2)
+  dueDate       DateTime         @db.Date
+  status        FeeInvoiceStatus @default(UNPAID)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([studentId, status])
+  @@index([status, dueDate])
+}
+
+model Visitor {
+  id           String        @id @default(uuid()) @db.Uuid
+  hostId       String        @db.Uuid
+  host         User          @relation("VisitorHost", fields: [hostId], references: [id], onDelete: Cascade)
+  visitorName  String
+  phone        String?
+  purpose      String?
+  expectedAt   DateTime?
+  checkedInAt  DateTime?
+  checkedOutAt DateTime?
+  status       VisitorStatus @default(EXPECTED)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([hostId, status])
+  @@index([status, expectedAt])
+}
+
+model AuditLog {
+  id        String      @id @default(uuid()) @db.Uuid
+  actorId   String?     @db.Uuid
+  actor     User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    AuditAction
+  /// Logical entity name, e.g. "Allocation" or "GatePass".
+  entity    String      @db.VarChar(80)
+  entityId  String?     @db.VarChar(64)
+  metadata  Json?
+  ipAddress String?     @db.VarChar(64)
+  createdAt DateTime    @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
