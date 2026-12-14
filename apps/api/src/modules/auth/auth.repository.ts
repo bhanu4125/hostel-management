@@ -38,7 +38,12 @@ const IN_MEMORY_ROLE_IDS: Record<Role, string> = Object.fromEntries(
 ) as Record<Role, string>;
 
 export class InMemoryAuthRepository implements AuthRepository {
-  private readonly users = new Map<string, UserRecord>();
+  /**
+   * The store is injectable so integration tests can share one map with
+   * InMemoryUsersRepository — mirroring production, where both Prisma
+   * adapters read the same `users` table.
+   */
+  constructor(private readonly users: Map<string, UserRecord> = new Map()) {}
   private readonly refreshTokens = new Map<string, RefreshTokenRecord>();
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
