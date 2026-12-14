@@ -9,6 +9,7 @@ export default tseslint.config(
       "**/.next/**",
       "**/coverage/**",
       "**/generated/**",
+      "**/next-env.d.ts",
       "pnpm-lock.yaml",
     ],
   },

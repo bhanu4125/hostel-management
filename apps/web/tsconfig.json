@@ -7,12 +7,17 @@
     "noEmit": true,
     "incremental": true,
     "module": "ESNext",
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "types": ["node", "vitest/globals"],
     "paths": {
       "@/*": ["./src/*"],
       "@hms/shared": ["../../packages/shared/src/index.ts"]
     }
   },
-  "include": ["src", "vitest.config.ts", "next.config.ts"],
+  "include": ["next-env.d.ts", "next.config.ts", "src", "vitest.config.ts", ".next/types/**/*.ts"],
   "exclude": ["node_modules"]
 }
