@@ -3,8 +3,8 @@ import { useId, type InputHTMLAttributes } from "react";
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   /** Field-level error rendered under the input and wired via aria. */
-  error?: string;
-  hint?: string;
+  error?: string | undefined;
+  hint?: string | undefined;
 }
 
 /**
