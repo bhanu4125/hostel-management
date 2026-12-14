@@ -6,6 +6,7 @@ import { createHealthRouter } from "./modules/health/health.routes.js";
 export interface AppDependencies {
   /** Auth router built by the caller (index.ts wires Prisma; tests use in-memory). */
   authRouter?: Router;
+  usersRouter?: Router;
 }
 
 /**
@@ -26,6 +27,9 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   if (deps.authRouter) {
     app.use("/api/v1/auth", deps.authRouter);
+  }
+  if (deps.usersRouter) {
+    app.use("/api/v1/users", deps.usersRouter);
   }
 
   app.use(notFoundHandler);
