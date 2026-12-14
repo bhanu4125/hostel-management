@@ -30,7 +30,8 @@ function matchesSearch(user: UserRecord, search: string): boolean {
 }
 
 export class InMemoryUsersRepository implements UsersRepository {
-  private readonly users = new Map<string, UserRecord>();
+  /** Injectable so tests can share one store with the auth adapter. */
+  constructor(private readonly users: Map<string, UserRecord> = new Map()) {}
 
   async createUser(input: CreateUserInput): Promise<UserRecord> {
     const user: UserRecord = {
