@@ -3,6 +3,56 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 2B — Gate passes, QR verification, curfew alerts (2026-12-15)
+
+### Prompt
+
+> Read AGENTS.md strictly and follow the Git & Atomic PR workflow. Execute
+> Phase 2B as separate, sequential PRs merged into main: (28) GatePass core
+> with type/window policy, (29) warden approval workflow, (30) signed QR +
+> security check-out/check-in, (31) curfew detector + alerts endpoint,
+> (32) student web (form, QR card, history), (33) warden approval queue web,
+> (34) security scanner web, (35) end-to-end API integration tests. Verify
+> lint, typecheck, and vitest on every PR before merging.
+
+### Execution notes & decisions
+
+- **One module, layered PRs:** all backend work lives in
+  `modules/gatepasses/`; each PR added one layer (core → approval → QR →
+  curfew) behind the same repository port, with pure helpers split out
+  (`gatepasses.policy.ts` windows, `gatepasses.transitions.ts` guards,
+  `gatepasses.qr.ts` signing, `gatepasses.curfew.ts` detection) so the
+  service file stays focused.
+- **Schema grew incrementally:** `GatePassType` + `CANCELLED` status (#28),
+  `approvalRemarks` (#29), `checkedOutAt/ById`, `checkedInById` (#30).
+- **Window rules are per pass type:** DAY_OUTING 1–12h same-day, OVERNIGHT
+  > 6–48h later-day, HOME_LEAVE 24h–14d; exits must be future. Overlap checks
+  > are half-open (`[start,end)`) so back-to-back passes never clash.
+- **QR tokens are HMAC-signed, expiry is advisory:** `base64url(payload).hmac`
+  binds pass/student/window-end. Tampering fails verification (422), but an
+  _expired_ token still checks in — late returns must be recordable; the
+  curfew detector flags them afterwards from the exact timestamps.
+- **Check-out window:** from 30 minutes before `exitAt` until
+  `expectedReturnAt`; check-in completes the pass as USED.
+- **Clock injection:** `GatePassesService`/`CurfewService` take a `now()`
+  function (default real time) so unit and integration tests control time
+  deterministically — the PR #35 suite drives a full day-outing→late-return
+  cycle by advancing the injected clock.
+- **New permission `gatepasses:verify`** (warden + caretaker) gates the
+  security endpoints and the scanner page; students are scoped to their own
+  passes/alerts in the service layer.
+- **Web follows the established container/presentational split:**
+  `components/gatepasses/` holds form, active QR card, history, quick-remark
+  modal, approval queue and scanner console; pages wire TanStack Query.
+
+### Verification at end of Phase 2B
+
+- PRs #28–#35 merged sequentially, each with green lint/typecheck/vitest
+  (and `next build` for web PRs).
+- New tests: gatepass core/policy 8, approval 4, QR/verification 6, curfew
+  7, web student 8, web warden queue 6, web scanner 6, gate-pass lifecycle
+  integration 8.
+
 ## Phase 2A — Rooms, allocations, waitlist, swaps, occupancy (2026-12-15)
 
 ### Prompt
