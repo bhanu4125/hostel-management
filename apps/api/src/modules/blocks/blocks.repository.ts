@@ -106,6 +106,8 @@ export class InMemoryBlocksRepository implements BlocksRepository {
   async getBlockCapacity(blockId: string): Promise<CapacityCounts | null> {
     if (!this.blocks.has(blockId)) return null;
     const blockFloors = [...this.floors.values()].filter((f) => f.blockId === blockId);
+    // Room/bed counts are owned by the rooms module store (PR #19); without a
+    // shared store they read as zero rather than guessing.
     return {
       floorCount: blockFloors.length,
       roomCount: 0,

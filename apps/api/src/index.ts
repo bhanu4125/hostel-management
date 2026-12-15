@@ -14,6 +14,9 @@ import { AuditService } from "./modules/audit/audit.service.js";
 import { PrismaBlocksRepository } from "./modules/blocks/blocks.repository.js";
 import { createBlocksRouter, createFloorsRouter } from "./modules/blocks/blocks.routes.js";
 import { BlocksService } from "./modules/blocks/blocks.service.js";
+import { PrismaRoomsRepository } from "./modules/rooms/rooms.repository.js";
+import { createBedsRouter, createRoomsRouter } from "./modules/rooms/rooms.routes.js";
+import { RoomsService } from "./modules/rooms/rooms.service.js";
 import { PrismaUsersRepository } from "./modules/users/users.repository.js";
 import { createUsersRouter } from "./modules/users/users.routes.js";
 import { UsersService } from "./modules/users/users.service.js";
@@ -27,7 +30,9 @@ const authService = new AuthService(repository, {
 });
 
 const usersService = new UsersService(new PrismaUsersRepository(prisma));
-const blocksService = new BlocksService(new PrismaBlocksRepository(prisma));
+const blocksRepository = new PrismaBlocksRepository(prisma);
+const blocksService = new BlocksService(blocksRepository);
+const roomsService = new RoomsService(new PrismaRoomsRepository(prisma), blocksRepository);
 
 // Credential endpoints are the brute-force surface: cap them tightly.
 // Redis-backed when REDIS_URL is set, in-memory otherwise.
@@ -50,6 +55,8 @@ const app = createApp({
   usersRouter: createUsersRouter(usersService, authenticate(env.JWT_SECRET, repository)),
   blocksRouter: createBlocksRouter(blocksService, authenticate(env.JWT_SECRET, repository)),
   floorsRouter: createFloorsRouter(blocksService, authenticate(env.JWT_SECRET, repository)),
+  roomsRouter: createRoomsRouter(roomsService, authenticate(env.JWT_SECRET, repository)),
+  bedsRouter: createBedsRouter(roomsService, authenticate(env.JWT_SECRET, repository)),
 });
 
 const server = app.listen(env.API_PORT, () => {
