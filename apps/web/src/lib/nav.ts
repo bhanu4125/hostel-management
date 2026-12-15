@@ -20,6 +20,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Occupancy", href: "/dashboard/occupancy", permission: "occupancy:read" },
   { label: "Allocations", href: "/dashboard/allocations", permission: "allocations:read" },
   { label: "Gate Passes", href: "/dashboard/gate-passes", permission: "gatepasses:read" },
+  {
+    label: "Security Gate",
+    href: "/dashboard/gate-passes/security",
+    permission: "gatepasses:verify",
+  },
   { label: "Mess", href: "/dashboard/mess", permission: "mess-menus:read" },
   { label: "Complaints", href: "/dashboard/complaints", permission: "complaints:read" },
   { label: "Fees", href: "/dashboard/fees", permission: "fee-invoices:read" },

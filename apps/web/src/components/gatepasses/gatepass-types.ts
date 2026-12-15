@@ -17,6 +17,17 @@ export interface GatePassView {
   studentLabel?: string;
 }
 
+export type GateDirection = "CHECKOUT" | "CHECKIN" | "COMPLETED";
+
+export interface GatePreview {
+  pass: GatePassView;
+  direction: GateDirection;
+  student: { id: string; fullName: string; email: string } | null;
+  roomLabel: string | null;
+  isLate: boolean;
+  lateMinutes: number;
+}
+
 export interface QrIssueView {
   pass: GatePassView;
   qrToken: string;
