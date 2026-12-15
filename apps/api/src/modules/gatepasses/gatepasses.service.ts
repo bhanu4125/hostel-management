@@ -3,6 +3,11 @@ import { conflict, forbidden, notFound, validationError } from "../../common/err
 import type { StudentLookup } from "../allocations/allocations.types.js";
 import type { AuditService } from "../audit/audit.service.js";
 import { findWindowConflict, validateWindow } from "./gatepasses.policy.js";
+import {
+  assertCanApprove,
+  assertCanReject,
+  assertNotSelfReview,
+} from "./gatepasses.transitions.js";
 import type { GatePassesRepository } from "./gatepasses.repository.js";
 import type { Actor, CreateGatePassCommand, GatePassRecord } from "./gatepasses.types.js";
 import type { ListGatePassesQuery } from "./gatepasses.validator.js";
@@ -108,6 +113,50 @@ export class GatePassesService {
       studentId: pass.studentId,
       fromStatus: pass.status,
       toStatus: "CANCELLED",
+    });
+    return updated;
+  }
+
+  /** Warden approval: PENDING → APPROVED with optional remarks. */
+  async approvePass(actor: Actor, id: string, remarks?: string | null): Promise<GatePassRecord> {
+    const pass = await this.requirePass(id);
+    assertNotSelfReview(pass, actor.id);
+    assertCanApprove(pass, this.now());
+    const updated = await this.repository.update(id, {
+      status: "APPROVED",
+      approvedById: actor.id,
+      approvedAt: this.now(),
+      approvalRemarks: remarks?.trim() ? remarks.trim() : null,
+      rejectionReason: null,
+    });
+    if (!updated) throw notFound("Gate pass");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: pass.studentId,
+      fromStatus: "PENDING",
+      toStatus: "APPROVED",
+      remarks: updated.approvalRemarks,
+    });
+    return updated;
+  }
+
+  /** Warden rejection: PENDING → REJECTED with a mandatory reason. */
+  async rejectPass(actor: Actor, id: string, reason: string): Promise<GatePassRecord> {
+    const trimmed = reason?.trim();
+    if (!trimmed) throw validationError("A rejection reason is required");
+    const pass = await this.requirePass(id);
+    assertNotSelfReview(pass, actor.id);
+    assertCanReject(pass);
+    const updated = await this.repository.update(id, {
+      status: "REJECTED",
+      approvedById: actor.id,
+      rejectionReason: trimmed,
+    });
+    if (!updated) throw notFound("Gate pass");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: pass.studentId,
+      fromStatus: "PENDING",
+      toStatus: "REJECTED",
+      reason: trimmed,
     });
     return updated;
   }

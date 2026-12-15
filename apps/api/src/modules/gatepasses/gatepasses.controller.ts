@@ -3,7 +3,12 @@ import { success } from "@hms/shared";
 import { unauthorized } from "../../common/errors.js";
 import type { GatePassesService } from "./gatepasses.service.js";
 import type { Actor } from "./gatepasses.types.js";
-import type { CreateGatePassInput, ListGatePassesQuery } from "./gatepasses.validator.js";
+import type {
+  ApproveGatePassInput,
+  CreateGatePassInput,
+  ListGatePassesQuery,
+  RejectGatePassInput,
+} from "./gatepasses.validator.js";
 
 export class GatePassesController {
   constructor(private readonly service: GatePassesService) {}
@@ -38,6 +43,26 @@ export class GatePassesController {
     res
       .status(200)
       .json(success(await this.service.getPass(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  approvePass = async (req: Request, res: Response): Promise<void> => {
+    const { remarks } = (req.body ?? {}) as ApproveGatePassInput;
+    res
+      .status(200)
+      .json(
+        success(
+          await this.service.approvePass(this.actor(req), req.params["id"] ?? "", remarks ?? null),
+        ),
+      );
+  };
+
+  rejectPass = async (req: Request, res: Response): Promise<void> => {
+    const { reason } = req.body as RejectGatePassInput;
+    res
+      .status(200)
+      .json(
+        success(await this.service.rejectPass(this.actor(req), req.params["id"] ?? "", reason)),
+      );
   };
 
   cancelPass = async (req: Request, res: Response): Promise<void> => {

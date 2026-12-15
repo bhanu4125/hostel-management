@@ -4,7 +4,12 @@ import { requirePermission } from "../../middleware/rbac.js";
 import { asyncHandler, validate } from "../../middleware/validate.js";
 import { GatePassesController } from "./gatepasses.controller.js";
 import type { GatePassesService } from "./gatepasses.service.js";
-import { createGatePassSchema, listGatePassesQuerySchema } from "./gatepasses.validator.js";
+import {
+  approveGatePassSchema,
+  createGatePassSchema,
+  listGatePassesQuerySchema,
+  rejectGatePassSchema,
+} from "./gatepasses.validator.js";
 
 /**
  * Gate passes (`/api/v1/gate-passes`). Students create/view their own
@@ -38,6 +43,20 @@ export function createGatePassesRouter(
     requirePermission("gatepasses:read"),
     validate({ params: idParamSchema }),
     asyncHandler(controller.getPass),
+  );
+  router.post(
+    "/:id/approve",
+    authenticate,
+    requirePermission("gatepasses:approve"),
+    validate({ params: idParamSchema, body: approveGatePassSchema }),
+    asyncHandler(controller.approvePass),
+  );
+  router.post(
+    "/:id/reject",
+    authenticate,
+    requirePermission("gatepasses:reject"),
+    validate({ params: idParamSchema, body: rejectGatePassSchema }),
+    asyncHandler(controller.rejectPass),
   );
   router.post(
     "/:id/cancel",
