@@ -20,6 +20,9 @@ import { BlocksService } from "./modules/blocks/blocks.service.js";
 import { PrismaRoomsRepository } from "./modules/rooms/rooms.repository.js";
 import { createBedsRouter, createRoomsRouter } from "./modules/rooms/rooms.routes.js";
 import { RoomsService } from "./modules/rooms/rooms.service.js";
+import { PrismaWaitlistRepository } from "./modules/waitlist/waitlist.repository.js";
+import { createWaitlistRouter } from "./modules/waitlist/waitlist.routes.js";
+import { WaitlistService } from "./modules/waitlist/waitlist.service.js";
 import { PrismaUsersRepository } from "./modules/users/users.repository.js";
 import { createUsersRouter } from "./modules/users/users.routes.js";
 import { UsersService } from "./modules/users/users.service.js";
@@ -39,11 +42,23 @@ const blocksService = new BlocksService(blocksRepository);
 const roomsRepository = new PrismaRoomsRepository(prisma);
 const roomsService = new RoomsService(roomsRepository, blocksRepository);
 const auditService = new AuditService(new PrismaAuditRepository(prisma));
-const allocationsService = new AllocationsService(
-  new PrismaAllocationsRepository(prisma),
+const allocationsRepository = new PrismaAllocationsRepository(prisma);
+const waitlistService = new WaitlistService(
+  new PrismaWaitlistRepository(prisma),
+  allocationsRepository,
   roomsRepository,
   usersRepository,
   auditService,
+);
+const allocationsService = new AllocationsService(
+  allocationsRepository,
+  roomsRepository,
+  usersRepository,
+  auditService,
+  {
+    onBedVacated: (bedId, actorId) =>
+      waitlistService.promoteForVacatedBed(bedId, actorId).then(() => undefined),
+  },
 );
 
 // Credential endpoints are the brute-force surface: cap them tightly.
@@ -71,6 +86,7 @@ const app = createApp({
     allocationsService,
     authenticate(env.JWT_SECRET, repository),
   ),
+  waitlistRouter: createWaitlistRouter(waitlistService, authenticate(env.JWT_SECRET, repository)),
 });
 
 const server = app.listen(env.API_PORT, () => {
