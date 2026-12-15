@@ -8,6 +8,8 @@ export interface AppDependencies {
   authRouter?: Router;
   usersRouter?: Router;
   auditRouter?: Router;
+  blocksRouter?: Router;
+  floorsRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
 }
@@ -39,6 +41,12 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.auditRouter) {
     app.use("/api/v1/audit-logs", deps.auditRouter);
+  }
+  if (deps.blocksRouter) {
+    app.use("/api/v1/blocks", deps.blocksRouter);
+  }
+  if (deps.floorsRouter) {
+    app.use("/api/v1/floors", deps.floorsRouter);
   }
 
   app.use(notFoundHandler);
