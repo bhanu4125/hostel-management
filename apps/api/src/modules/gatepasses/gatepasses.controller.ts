@@ -1,0 +1,48 @@
+import type { Request, Response } from "express";
+import { success } from "@hms/shared";
+import { unauthorized } from "../../common/errors.js";
+import type { GatePassesService } from "./gatepasses.service.js";
+import type { Actor } from "./gatepasses.types.js";
+import type { CreateGatePassInput, ListGatePassesQuery } from "./gatepasses.validator.js";
+
+export class GatePassesController {
+  constructor(private readonly service: GatePassesService) {}
+
+  protected actor(req: Request): Actor {
+    if (!req.user) throw unauthorized();
+    return { id: req.user.id, role: req.user.role };
+  }
+
+  createPass = async (req: Request, res: Response): Promise<void> => {
+    const body = req.body as CreateGatePassInput & { studentId?: string };
+    const pass = await this.service.createPass(this.actor(req), {
+      studentId: body.studentId ?? this.actor(req).id,
+      type: body.type,
+      reason: body.reason,
+      destination: body.destination ?? null,
+      exitAt: new Date(body.exitAt),
+      expectedReturnAt: new Date(body.expectedReturnAt),
+    });
+    res.status(201).json(success(pass));
+  };
+
+  listPasses = async (req: Request, res: Response): Promise<void> => {
+    const result = await this.service.listPasses(
+      this.actor(req),
+      req.query as unknown as ListGatePassesQuery,
+    );
+    res.status(200).json(result);
+  };
+
+  getPass = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.getPass(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  cancelPass = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.cancelPass(this.actor(req), req.params["id"] ?? "")));
+  };
+}

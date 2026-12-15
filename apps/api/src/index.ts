@@ -27,6 +27,9 @@ import { RoomSwapsService } from "./modules/room-swaps/room-swaps.service.js";
 import { PrismaOccupancyRepository } from "./modules/occupancy/occupancy.repository.js";
 import { createOccupancyRouter } from "./modules/occupancy/occupancy.routes.js";
 import { OccupancyService } from "./modules/occupancy/occupancy.service.js";
+import { PrismaGatePassesRepository } from "./modules/gatepasses/gatepasses.repository.js";
+import { createGatePassesRouter } from "./modules/gatepasses/gatepasses.routes.js";
+import { GatePassesService } from "./modules/gatepasses/gatepasses.service.js";
 import { PrismaWaitlistRepository } from "./modules/waitlist/waitlist.repository.js";
 import { createWaitlistRouter } from "./modules/waitlist/waitlist.routes.js";
 import { WaitlistService } from "./modules/waitlist/waitlist.service.js";
@@ -79,6 +82,11 @@ const allocationsService = new AllocationsService(
 const cacheStore = createKeyValueStore(env.REDIS_URL);
 const cacheService = new CacheService(cacheStore);
 const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
+const gatePassesService = new GatePassesService(
+  new PrismaGatePassesRepository(prisma),
+  usersRepository,
+  auditService,
+);
 const authRateLimiter = rateLimit({
   store: cacheStore,
   windowSeconds: 60,
@@ -108,6 +116,10 @@ const app = createApp({
   ),
   occupancyRouter: createOccupancyRouter(
     occupancyService,
+    authenticate(env.JWT_SECRET, repository),
+  ),
+  gatePassesRouter: createGatePassesRouter(
+    gatePassesService,
     authenticate(env.JWT_SECRET, repository),
   ),
 });

@@ -78,12 +78,19 @@ enum AllocationStatus {
   CANCELLED
 }
 
+enum GatePassType {
+  DAY_OUTING
+  OVERNIGHT
+  HOME_LEAVE
+}
+
 enum GatePassStatus {
   PENDING
   APPROVED
   REJECTED
   USED
   EXPIRED
+  CANCELLED
 }
 
 enum MealType {
@@ -349,6 +356,7 @@ model GatePass {
   studentId        String         @db.Uuid
   student          User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
   reason           String
+  type             GatePassType @default(DAY_OUTING)
   destination      String?
   exitAt           DateTime
   expectedReturnAt DateTime
