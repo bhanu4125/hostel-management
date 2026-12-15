@@ -3,6 +3,47 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 3A — Mess & dining (2026-12-15)
+
+### Prompt
+
+> Execute Phase 3A (Mess & Dining) as separate sequential PRs: (1) menu
+> scheduler CRUD, (2) meal opt-out / mess-cut with cutoff + rebates,
+> (3) headcount forecasting (residents − leaves − opt-outs), (4) meal
+> feedback + aggregation, (5) student mess portal web, (6) mess manager
+> dashboard web, (7) integration tests for cutoff, rebate math, headcount.
+
+### Execution notes & decisions
+
+- **Menus are entries, resolution is pure:** weekly entries (weekday +
+  optional effective range) and special-date one-offs share one table
+  (`specialDate` added in PR #36); resolution priority is special-date →
+  latest `effectiveFrom` → latest created. Overlapping active entries for
+  the same slot are rejected at write time (409), so reads never guess.
+- **Cutoffs are per meal:** deadline = meal start − lead (Breakfast/Lunch/
+  Dinner 12h, Snacks 8h), enforced identically on create and cancel — after
+  the cutoff the kitchen count is already locked. Meal times are UTC policy
+  constants (documented simplification) so tests are timezone-proof.
+- **Money is integer paise everywhere** (₹40/₹60/₹25/₹60 per meal); the web
+  preview mirrors the constants for instant feedback, the server always
+  recomputes.
+- **Headcount is set algebra, not counters:** residents (ACTIVE allocations)
+  minus distinct approved-leave students covering the date minus distinct
+  per-meal opt-outs, with leave∩opt-out counted once and a floor of zero.
+  The snapshot port composes sibling repositories in-memory and queries
+  tables directly in Prisma.
+- **Feedback edits expire after 7 days**; one rating per student/date/meal.
+- Permissions: added `mess-headcount:read` and `mess-feedback:*` to the
+  shared matrix; menu deactivation rides on `mess-menus:update` (the matrix
+  intentionally has no menu-delete grant for managers).
+
+### Verification at end of Phase 3A
+
+- PRs #36–#42 merged sequentially, each green on lint/typecheck/vitest
+  (plus `next build` on web PRs).
+- New tests: menus 8, opt-outs 10, headcount 4, feedback 5, web portal 7,
+  web manager 6, mess lifecycle integration 7.
+
 ## Phase 2B — Gate passes, QR verification, curfew alerts (2026-12-15)
 
 ### Prompt
