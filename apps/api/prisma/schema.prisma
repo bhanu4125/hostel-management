@@ -386,6 +386,8 @@ model MessMenu {
   /// 0 = Sunday .. 6 = Saturday, matching JS Date#getDay.
   dayOfWeek     Int
   mealType      MealType
+  /// One-off menu for a specific date; overrides the weekly entry for that date.
+  specialDate   DateTime? @db.Date
   items         String
   effectiveFrom DateTime? @db.Date
   effectiveTo   DateTime? @db.Date
