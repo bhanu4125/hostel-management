@@ -1,0 +1,53 @@
+import { Router, type RequestHandler } from "express";
+import { idParamSchema } from "@hms/shared";
+import { requirePermission } from "../../middleware/rbac.js";
+import { asyncHandler, validate } from "../../middleware/validate.js";
+import { GatePassesController } from "./gatepasses.controller.js";
+import type { GatePassesService } from "./gatepasses.service.js";
+import { createGatePassSchema, listGatePassesQuerySchema } from "./gatepasses.validator.js";
+
+/**
+ * Gate passes (`/api/v1/gate-passes`). Students create/view their own
+ * (`gatepasses:create`/`gatepasses:read`); wardens and admins read all.
+ * Approval, QR verification and curfew endpoints mount here in PRs #29–#31.
+ */
+export function createGatePassesRouter(
+  service: GatePassesService,
+  authenticate: RequestHandler,
+): Router {
+  const controller = new GatePassesController(service);
+  const router = Router();
+
+  router.post(
+    "/",
+    authenticate,
+    requirePermission("gatepasses:create"),
+    validate({ body: createGatePassSchema }),
+    asyncHandler(controller.createPass),
+  );
+  router.get(
+    "/",
+    authenticate,
+    requirePermission("gatepasses:read"),
+    validate({ query: listGatePassesQuerySchema }),
+    asyncHandler(controller.listPasses),
+  );
+  router.get(
+    "/:id",
+    authenticate,
+    requirePermission("gatepasses:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.getPass),
+  );
+  router.post(
+    "/:id/cancel",
+    authenticate,
+    // Owner (create) and warden/admin (read+) may both reach the service,
+    // which enforces ownership/status rules.
+    requirePermission("gatepasses:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.cancelPass),
+  );
+
+  return router;
+}
