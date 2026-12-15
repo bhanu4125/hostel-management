@@ -34,6 +34,24 @@ enum Gender {
   PREFER_NOT_TO_SAY
 }
 
+enum RoomCategory {
+  SINGLE
+  DOUBLE
+  TRIPLE
+}
+
+enum AcType {
+  AC
+  NON_AC
+}
+
+enum BedStatus {
+  VACANT
+  OCCUPIED
+  RESERVED
+  MAINTENANCE
+}
+
 enum AllocationStatus {
   ACTIVE
   WAITLISTED
@@ -204,6 +222,8 @@ model Room {
   floor      Floor       @relation(fields: [floorId], references: [id], onDelete: Cascade)
   roomNumber String
   roomType   String      @default("STANDARD")
+  category   RoomCategory @default(SINGLE)
+  acType     AcType       @default(NON_AC)
   capacity   Int
   isActive   Boolean     @default(true)
   beds       Bed[]
@@ -221,6 +241,9 @@ model Bed {
   room        Room         @relation(fields: [roomId], references: [id], onDelete: Cascade)
   bedNumber   String
   label       String?
+  assetTag    String?      @unique
+  status      BedStatus    @default(VACANT)
+  maintenanceReason String?
   isActive    Boolean      @default(true)
   allocations Allocation[]
   createdAt   DateTime     @default(now())

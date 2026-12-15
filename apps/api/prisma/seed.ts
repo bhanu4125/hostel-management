@@ -79,6 +79,7 @@ async function seed(): Promise<void> {
         floorId,
         roomNumber: room.roomNumber,
         roomType: room.roomType,
+        category: room.capacity >= 3 ? "TRIPLE" : room.capacity === 2 ? "DOUBLE" : "SINGLE",
         capacity: room.capacity,
       },
     });
