@@ -76,6 +76,7 @@ export const PERMISSIONS = [
   "meal-opt-outs:create",
   "meal-opt-outs:update",
   "meal-opt-outs:delete",
+  "mess-headcount:read",
   "complaints:read",
   "complaints:create",
   "complaints:update",
@@ -142,6 +143,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "mess-menus:read",
     "meal-opt-outs:read",
     "meal-opt-outs:update",
+    "mess-headcount:read",
     "complaints:read",
     "complaints:create",
     "complaints:update",
@@ -186,6 +188,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "meal-opt-outs:read",
     "meal-opt-outs:update",
     "meal-opt-outs:delete",
+    "mess-headcount:read",
     "complaints:read",
   ],
   ACCOUNTANT: [
