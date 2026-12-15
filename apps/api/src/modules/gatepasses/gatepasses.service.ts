@@ -2,9 +2,7 @@ import { paginate } from "@hms/shared";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../common/errors.js";
 /** Richer student projection used by the QR preview (name/email for the gate card). */
 export interface GatePassStudentLookup {
-  findUserById(
-    id: string,
-  ): Promise<{
+  findUserById(id: string): Promise<{
     id: string;
     fullName: string;
     email: string;
