@@ -182,6 +182,7 @@ model User {
   swapRequestsReviewed RoomSwapRequest[] @relation("SwapReviewer")
   gatePasses           GatePass[]
   mealOptOuts          MealOptOut[]
+  mealFeedbacks        MealFeedback[]
   complaintsFiled      Complaint[]    @relation("ComplaintStudent")
   complaintsAssigned   Complaint[]    @relation("ComplaintAssignee")
   feeInvoices          FeeInvoice[]   @relation("FeeInvoiceStudent")
@@ -410,6 +411,22 @@ model MealOptOut {
 
   @@unique([studentId, date, mealType])
   @@index([date, mealType])
+}
+
+model MealFeedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @db.Uuid
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  mealType  MealType
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, date, mealType])
+  @@index([date, mealType])
+  @@index([studentId, date])
 }
 
 model Complaint {
