@@ -3,6 +3,62 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 2A — Rooms, allocations, waitlist, swaps, occupancy (2026-12-15)
+
+### Prompt
+
+> Read AGENTS.md strictly and follow the Git & Atomic PR workflow. Execute
+> Phase 2A as separate, sequential PRs merged into main: (18) Blocks/Floors
+> CRUD + capacity, (19) Rooms/Beds CRUD, (20) allocation core, (21) waitlist
+> engine, (22) room-swap workflow, (23) occupancy stats + Redis cache,
+> (24) web inventory views, (25) web occupancy heatmap, (26) web allocation/
+> waitlist/swap UI, (27) Supertest integration tests. Verify lint,
+> typecheck, and vitest on every PR before merging.
+
+### Execution notes & decisions
+
+- **Schema grew incrementally per PR**, each with its own migration:
+  `RoomCategory`/`AcType`/`BedStatus` + bed `assetTag`/`maintenanceReason`
+  (#19), `WaitlistEntry` (#21), `RoomSwapRequest` (#22). Seed maps legacy
+  capacity to category.
+- **Capacity is derived, never stored-trusted:** SINGLE/DOUBLE/TRIPLE map to
+  1/2/3 beds; an explicit mismatched `capacity` is rejected (422).
+- **Bed.status is kept in step with allocations atomically:** Prisma
+  composites run in `$transaction` with a conditional `VACANT → OCCUPIED`
+  flip as the concurrency-level double-booking guard; the in-memory adapter
+  performs the same steps over the shared rooms store.
+- **Waitlist promotion is a hook, not a poller:** `AllocationsService`
+  accepts an `onBedVacated` hook (PR #20 seam); the waitlist engine (PR #21)
+  is wired to it in `index.ts`. Eligibility (category, AC preference,
+  active STUDENT, no existing bed) is a pure function
+  (`waitlist.queue.ts`); ineligible entries are skipped, never blocking.
+  Queue position is derived per category — the first implementation
+  re-sorted equal timestamps by UUID and scrambled FIFO; caught by its own
+  test, fixed to a stable time-only sort.
+- **Swaps re-validate at approval:** beds captured at submission are
+  re-checked in `approve`; a stale request fails 409 with allocations
+  untouched (atomicity is asserted in both unit and integration tests).
+- **Occupancy reads are snapshot + pure aggregation**, cached 60s via the
+  existing `CacheService` (Redis in prod, memory otherwise; degrades to
+  direct loads). Effective bed state trusts ACTIVE allocations over stored
+  status except MAINTENANCE.
+- **Permissions extended in-module:** `blocks:*`, `floors:*`, `waitlist:*`,
+  `room-swaps:*`, `occupancy:read` added to the shared RBAC matrix as each
+  feature landed, following the existing granular pattern.
+- **Web follows the established container/presentational split** from the
+  users admin (PR #16): page containers own TanStack Query; components under
+  `components/inventory`, `components/occupancy`, `components/allocations`
+  are prop-driven and tested without the API. New shared `Drawer` primitive
+  hosts the create/edit forms.
+
+### Verification at end of Phase 2A
+
+- PRs #18–#27 merged sequentially into `main`, each with green
+  lint/typecheck/vitest (and `next build` for web PRs).
+- New tests: blocks 9, rooms 7, allocations 7, waitlist 7, room-swaps 7,
+  occupancy 4, web inventory 9, web heatmap 6, web allocations 9, rooms
+  lifecycle integration 10.
+
 ## Phase 1 — Batch 1 (2026-12-14)
 
 ### Prompt
