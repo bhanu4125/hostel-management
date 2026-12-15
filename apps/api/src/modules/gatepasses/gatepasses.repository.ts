@@ -181,6 +181,7 @@ export class PrismaGatePassesRepository implements GatePassesRepository {
     if (patch.status !== undefined) data.status = patch.status;
     if (patch.approvedById !== undefined) data.approvedById = patch.approvedById;
     if (patch.approvedAt !== undefined) data.approvedAt = patch.approvedAt;
+    if (patch.approvalRemarks !== undefined) data.approvalRemarks = patch.approvalRemarks;
     if (patch.rejectionReason !== undefined) data.rejectionReason = patch.rejectionReason;
     if (patch.actualReturnAt !== undefined) data.actualReturnAt = patch.actualReturnAt;
     if (patch.reason !== undefined) data.reason = patch.reason;

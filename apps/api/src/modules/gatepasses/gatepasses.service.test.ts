@@ -362,3 +362,89 @@ describe("GatePassesService list/get/cancel", () => {
     expect(wardenCancelled.status).toBe("CANCELLED");
   });
 });
+
+describe("GatePassesService approval workflow", () => {
+  async function pendingPass() {
+    const ctx = await setup();
+    const created = await ctx.service.createPass(ctx.asActor(ctx.student), {
+      studentId: ctx.student.id,
+      type: "OVERNIGHT",
+      reason: "Family visit",
+      destination: "Hyderabad",
+      exitAt: new Date("2026-12-16T18:00:00Z"),
+      expectedReturnAt: new Date("2026-12-17T09:00:00Z"),
+    });
+    return { ...ctx, created };
+  }
+
+  it("approves with remarks, stamps reviewer/time, and writes an audit entry", async () => {
+    const { service, warden, created, auditRepository } = await pendingPass();
+    const approved = await service.approvePass(warden, created.id, "Return before 10pm please");
+    expect(approved.status).toBe("APPROVED");
+    expect(approved.approvedById).toBe(warden.id);
+    expect(approved.approvedAt?.toISOString()).toBe("2026-12-15T08:00:00.000Z");
+    expect(approved.approvalRemarks).toBe("Return before 10pm please");
+
+    const trail = await auditRepository.list({ page: 1, limit: 10 });
+    const approval = trail.entries.find(
+      (e) => e.entity === "GatePass" && e.action === "STATUS_CHANGE",
+    );
+    expect(approval).toMatchObject({ entityId: created.id, actorId: warden.id });
+    expect((approval?.metadata as { toStatus?: string })?.toStatus).toBe("APPROVED");
+  });
+
+  it("rejects with a mandatory reason and records the reviewer", async () => {
+    const { service, warden, created } = await pendingPass();
+    await expect(service.rejectPass(warden, created.id, "  ")).rejects.toMatchObject({
+      statusCode: 422,
+    });
+    const rejected = await service.rejectPass(warden, created.id, "Exam week — stay on campus");
+    expect(rejected.status).toBe("REJECTED");
+    expect(rejected.rejectionReason).toBe("Exam week — stay on campus");
+    expect(rejected.approvedById).toBe(warden.id);
+    expect(rejected.approvedAt).toBeNull();
+  });
+
+  it("refuses double decisions and expired-window approvals", async () => {
+    const { service, warden, created } = await pendingPass();
+    await service.approvePass(warden, created.id, null);
+    await expect(service.approvePass(warden, created.id, null)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    await expect(service.rejectPass(warden, created.id, "Too late")).rejects.toMatchObject({
+      statusCode: 409,
+    });
+
+    // A pending pass whose window already ended cannot be approved.
+    const ctx2 = await setup();
+    const stale = await ctx2.repository.create({
+      studentId: ctx2.student.id,
+      type: "DAY_OUTING",
+      reason: "Stale request",
+      destination: null,
+      exitAt: new Date("2026-12-14T09:00:00Z"),
+      expectedReturnAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    await expect(ctx2.service.approvePass(ctx2.warden, stale.id, null)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    // ...but it can still be rejected to clear the queue.
+    const rejected = await ctx2.service.rejectPass(ctx2.warden, stale.id, "Window passed");
+    expect(rejected.status).toBe("REJECTED");
+  });
+
+  it("forbids self-review", async () => {
+    const { service, repository, student } = await setup();
+    const own = await repository.create({
+      studentId: student.id,
+      type: "DAY_OUTING",
+      reason: "Own pass",
+      destination: null,
+      exitAt: new Date("2026-12-16T09:00:00Z"),
+      expectedReturnAt: new Date("2026-12-16T12:00:00Z"),
+    });
+    await expect(
+      service.approvePass({ id: student.id, role: "ADMIN" }, own.id, null),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+});

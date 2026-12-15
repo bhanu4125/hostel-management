@@ -21,6 +21,16 @@ export const createGatePassSchema = z.object({
 });
 export type CreateGatePassInput = z.infer<typeof createGatePassSchema>;
 
+export const approveGatePassSchema = z.object({
+  remarks: z.string().trim().max(500).nullable().optional(),
+});
+export type ApproveGatePassInput = z.infer<typeof approveGatePassSchema>;
+
+export const rejectGatePassSchema = z.object({
+  reason: z.string().trim().min(3, "A rejection reason is required").max(500),
+});
+export type RejectGatePassInput = z.infer<typeof rejectGatePassSchema>;
+
 export const listGatePassesQuerySchema = paginationQuerySchema.extend({
   studentId: idSchema.optional(),
   status: gatePassStatusSchema.optional(),

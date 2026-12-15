@@ -365,6 +365,7 @@ model GatePass {
   approvedById     String?        @db.Uuid
   approvedBy       User?          @relation("GatePassApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedAt       DateTime?
+  approvalRemarks  String?
   rejectionReason  String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
