@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { CacheService } from "./cache/cache.service.js";
 import { createKeyValueStore } from "./cache/redis-client.js";
 import { rateLimit } from "./middleware/rate-limit.js";
 import { createApp } from "./app.js";
@@ -23,6 +24,9 @@ import { RoomsService } from "./modules/rooms/rooms.service.js";
 import { PrismaRoomSwapsRepository } from "./modules/room-swaps/room-swaps.repository.js";
 import { createRoomSwapsRouter } from "./modules/room-swaps/room-swaps.routes.js";
 import { RoomSwapsService } from "./modules/room-swaps/room-swaps.service.js";
+import { PrismaOccupancyRepository } from "./modules/occupancy/occupancy.repository.js";
+import { createOccupancyRouter } from "./modules/occupancy/occupancy.routes.js";
+import { OccupancyService } from "./modules/occupancy/occupancy.service.js";
 import { PrismaWaitlistRepository } from "./modules/waitlist/waitlist.repository.js";
 import { createWaitlistRouter } from "./modules/waitlist/waitlist.routes.js";
 import { WaitlistService } from "./modules/waitlist/waitlist.service.js";
@@ -73,6 +77,8 @@ const allocationsService = new AllocationsService(
 // Credential endpoints are the brute-force surface: cap them tightly.
 // Redis-backed when REDIS_URL is set, in-memory otherwise.
 const cacheStore = createKeyValueStore(env.REDIS_URL);
+const cacheService = new CacheService(cacheStore);
+const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
 const authRateLimiter = rateLimit({
   store: cacheStore,
   windowSeconds: 60,
@@ -98,6 +104,10 @@ const app = createApp({
   waitlistRouter: createWaitlistRouter(waitlistService, authenticate(env.JWT_SECRET, repository)),
   roomSwapsRouter: createRoomSwapsRouter(
     roomSwapsService,
+    authenticate(env.JWT_SECRET, repository),
+  ),
+  occupancyRouter: createOccupancyRouter(
+    occupancyService,
     authenticate(env.JWT_SECRET, repository),
   ),
 });
