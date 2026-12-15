@@ -25,6 +25,11 @@ export interface AllocationsRepository {
     targetStatus: "ENDED" | "CANCELLED",
   ): Promise<AllocationRecord | null>;
   transfer(id: string, newBedId: string, date: Date): Promise<AllocationRecord | null>;
+  /** Atomically exchanges the beds of two ACTIVE allocations (room-swap). */
+  swapAllocations(
+    firstId: string,
+    secondId: string,
+  ): Promise<[AllocationRecord, AllocationRecord] | null>;
   findById(id: string): Promise<AllocationRecord | null>;
   findActiveByBed(bedId: string): Promise<AllocationRecord | null>;
   findActiveByStudent(studentId: string): Promise<AllocationRecord | null>;
@@ -98,6 +103,24 @@ export class InMemoryAllocationsRepository implements AllocationsRepository {
   async findById(id: string): Promise<AllocationRecord | null> {
     const record = this.allocations.get(id);
     return record ? { ...record } : null;
+  }
+
+  async swapAllocations(
+    firstId: string,
+    secondId: string,
+  ): Promise<[AllocationRecord, AllocationRecord] | null> {
+    const first = this.allocations.get(firstId);
+    const second = this.allocations.get(secondId);
+    if (!first || !second) return null;
+    if (first.status !== "ACTIVE" || second.status !== "ACTIVE") return null;
+    const firstBed = first.bedId;
+    first.bedId = second.bedId;
+    second.bedId = firstBed;
+    const now = new Date();
+    first.updatedAt = now;
+    second.updatedAt = now;
+    // Both beds stay OCCUPIED throughout a mutual swap.
+    return [{ ...first }, { ...second }];
   }
 
   async findActiveByBed(bedId: string): Promise<AllocationRecord | null> {
@@ -185,6 +208,27 @@ export class PrismaAllocationsRepository implements AllocationsRepository {
 
   async findById(id: string): Promise<AllocationRecord | null> {
     return this.prisma.allocation.findUnique({ where: { id } });
+  }
+
+  async swapAllocations(
+    firstId: string,
+    secondId: string,
+  ): Promise<[AllocationRecord, AllocationRecord] | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const first = await tx.allocation.findUnique({ where: { id: firstId } });
+      const second = await tx.allocation.findUnique({ where: { id: secondId } });
+      if (!first || !second) return null;
+      if (first.status !== "ACTIVE" || second.status !== "ACTIVE") return null;
+      const updatedFirst = await tx.allocation.update({
+        where: { id: firstId },
+        data: { bedId: second.bedId },
+      });
+      const updatedSecond = await tx.allocation.update({
+        where: { id: secondId },
+        data: { bedId: first.bedId },
+      });
+      return [updatedFirst, updatedSecond] as [AllocationRecord, AllocationRecord];
+    });
   }
 
   async findActiveByBed(bedId: string): Promise<AllocationRecord | null> {

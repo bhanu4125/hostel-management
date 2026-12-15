@@ -20,6 +20,9 @@ import { BlocksService } from "./modules/blocks/blocks.service.js";
 import { PrismaRoomsRepository } from "./modules/rooms/rooms.repository.js";
 import { createBedsRouter, createRoomsRouter } from "./modules/rooms/rooms.routes.js";
 import { RoomsService } from "./modules/rooms/rooms.service.js";
+import { PrismaRoomSwapsRepository } from "./modules/room-swaps/room-swaps.repository.js";
+import { createRoomSwapsRouter } from "./modules/room-swaps/room-swaps.routes.js";
+import { RoomSwapsService } from "./modules/room-swaps/room-swaps.service.js";
 import { PrismaWaitlistRepository } from "./modules/waitlist/waitlist.repository.js";
 import { createWaitlistRouter } from "./modules/waitlist/waitlist.routes.js";
 import { WaitlistService } from "./modules/waitlist/waitlist.service.js";
@@ -48,6 +51,12 @@ const waitlistService = new WaitlistService(
   allocationsRepository,
   roomsRepository,
   usersRepository,
+  auditService,
+);
+const roomSwapsService = new RoomSwapsService(
+  new PrismaRoomSwapsRepository(prisma),
+  allocationsRepository,
+  roomsRepository,
   auditService,
 );
 const allocationsService = new AllocationsService(
@@ -87,6 +96,10 @@ const app = createApp({
     authenticate(env.JWT_SECRET, repository),
   ),
   waitlistRouter: createWaitlistRouter(waitlistService, authenticate(env.JWT_SECRET, repository)),
+  roomSwapsRouter: createRoomSwapsRouter(
+    roomSwapsService,
+    authenticate(env.JWT_SECRET, repository),
+  ),
 });
 
 const server = app.listen(env.API_PORT, () => {
