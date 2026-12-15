@@ -86,6 +86,9 @@ const gatePassesService = new GatePassesService(
   new PrismaGatePassesRepository(prisma),
   usersRepository,
   auditService,
+  undefined,
+  env.JWT_SECRET,
+  { allocations: allocationsRepository, rooms: roomsRepository },
 );
 const authRateLimiter = rateLimit({
   store: cacheStore,

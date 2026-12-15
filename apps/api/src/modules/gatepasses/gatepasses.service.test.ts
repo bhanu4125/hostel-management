@@ -3,6 +3,8 @@ import { hashPassword } from "../auth/auth.security.js";
 import { InMemoryAuditRepository } from "../audit/audit.repository.js";
 import { AuditService } from "../audit/audit.service.js";
 import { InMemoryUsersRepository } from "../users/users.repository.js";
+import type { BedRecord, RoomRecord } from "../rooms/rooms.types.js";
+import { createGatePassToken, verifyGatePassToken } from "./gatepasses.qr.js";
 import {
   findWindowConflict,
   isActivePass,
@@ -446,5 +448,230 @@ describe("GatePassesService approval workflow", () => {
     await expect(
       service.approvePass({ id: student.id, role: "ADMIN" }, own.id, null),
     ).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+const QR_SECRET = "qr-test-secret-at-least-32-characters";
+
+describe("signed QR tokens", () => {
+  const sample = pass({});
+
+  it("round-trips a signed token and flags expiry without invalidating it", () => {
+    const token = createGatePassToken(sample, QR_SECRET, new Date("2026-12-16T09:00:00Z"));
+    const fresh = verifyGatePassToken(token, QR_SECRET, new Date("2026-12-16T12:00:00Z"));
+    expect(fresh.valid).toBe(true);
+    if (fresh.valid) {
+      expect(fresh.payload.passId).toBe(sample.id);
+      expect(fresh.expired).toBe(false);
+    }
+    // Late returns still verify (signature intact) but report expired.
+    const late = verifyGatePassToken(token, QR_SECRET, new Date("2026-12-16T19:00:00Z"));
+    expect(late.valid).toBe(true);
+    if (late.valid) expect(late.expired).toBe(true);
+  });
+
+  it("rejects tampered, wrong-secret and malformed tokens", () => {
+    const token = createGatePassToken(sample, QR_SECRET, new Date("2026-12-16T09:00:00Z"));
+    const tampered = `${token.slice(0, -3)}xyz`;
+    expect(verifyGatePassToken(tampered, QR_SECRET).valid).toBe(false);
+    expect(verifyGatePassToken(token, "another-secret-at-least-32-chars!!").valid).toBe(false);
+    expect(verifyGatePassToken("not-a-token", QR_SECRET).valid).toBe(false);
+    expect(verifyGatePassToken("", QR_SECRET).valid).toBe(false);
+  });
+});
+
+async function setupQr() {
+  const usersRepository = new InMemoryUsersRepository();
+  const repository = new InMemoryGatePassesRepository();
+  const auditRepository = new InMemoryAuditRepository();
+  let now = new Date("2026-12-15T08:00:00.000Z");
+  const bed: BedRecord = {
+    id: "bed-1",
+    roomId: "room-1",
+    bedNumber: "B1",
+    label: null,
+    assetTag: null,
+    status: "OCCUPIED",
+    maintenanceReason: null,
+    isActive: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const room: RoomRecord = {
+    id: "room-1",
+    floorId: "floor-1",
+    roomNumber: "101",
+    roomType: "STANDARD",
+    category: "DOUBLE",
+    acType: "NON_AC",
+    capacity: 2,
+    isActive: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const service = new GatePassesService(
+    repository,
+    usersRepository,
+    new AuditService(auditRepository),
+    () => new Date(now.getTime()),
+    QR_SECRET,
+    {
+      allocations: {
+        findActiveByStudent: async () => ({ bedId: "bed-1" }),
+      },
+      rooms: {
+        findBedById: async () => bed,
+        findRoomById: async () => room,
+      },
+    },
+  );
+  const student = await usersRepository.createUser({
+    fullName: "Stu Dent",
+    email: "stu@example.com",
+    passwordHash: hashPassword(PASSWORD),
+    phone: null,
+    gender: "OTHER",
+    role: "STUDENT",
+  });
+  const security = { id: "550e8400-e29b-41d4-a716-446655440099", role: "CARETAKER" };
+  const warden = { id: "550e8400-e29b-41d4-a716-446655440001", role: "WARDEN" };
+
+  async function approvedPass() {
+    const created = await service.createPass(
+      { id: student.id, role: "STUDENT" },
+      {
+        studentId: student.id,
+        type: "DAY_OUTING",
+        reason: "City errand",
+        destination: "Market",
+        exitAt: new Date("2026-12-16T09:00:00Z"),
+        expectedReturnAt: new Date("2026-12-16T17:00:00Z"),
+      },
+    );
+    return service.approvePass(warden, created.id, null);
+  }
+
+  return {
+    service,
+    repository,
+    student,
+    security,
+    warden,
+    approvedPass,
+    setNow: (d: Date) => {
+      now = d;
+    },
+  };
+}
+
+describe("GatePassesService QR verification", () => {
+  it("issues tokens only for approved passes", async () => {
+    const { service, student, approvedPass } = await setupQr();
+    const pending = await service.createPass(
+      { id: student.id, role: "STUDENT" },
+      {
+        studentId: student.id,
+        type: "DAY_OUTING",
+        reason: "Pending errand",
+        destination: null,
+        exitAt: new Date("2026-12-17T09:00:00Z"),
+        expectedReturnAt: new Date("2026-12-17T12:00:00Z"),
+      },
+    );
+    await expect(
+      service.issueQrToken({ id: student.id, role: "STUDENT" }, pending.id),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    const approved = await approvedPass();
+    const issued = await service.issueQrToken({ id: student.id, role: "STUDENT" }, approved.id);
+    expect(issued.qrToken.split(".")).toHaveLength(2);
+    expect(issued.expiresAt.toISOString()).toBe("2026-12-16T17:00:00.000Z");
+  });
+
+  it("checks out and back in with exact timestamps, then completes the pass", async () => {
+    const { service, student, security, approvedPass, setNow } = await setupQr();
+    const approved = await approvedPass();
+    const { qrToken } = await service.issueQrToken(
+      { id: student.id, role: "STUDENT" },
+      approved.id,
+    );
+
+    const preview = await service.previewByToken(qrToken);
+    expect(preview.direction).toBe("CHECKOUT");
+    expect(preview.roomLabel).toBe("Room 101 · Bed B1");
+    expect(preview.student?.fullName).toBe("Stu Dent");
+
+    setNow(new Date("2026-12-16T09:07:30.000Z"));
+    const afterOut = await service.checkoutByToken(security, qrToken);
+    expect(afterOut.pass.checkedOutAt?.toISOString()).toBe("2026-12-16T09:07:30.000Z");
+    expect(afterOut.pass.checkedOutById).toBe(security.id);
+    expect(afterOut.direction).toBe("CHECKIN");
+
+    await expect(service.checkoutByToken(security, qrToken)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+
+    setNow(new Date("2026-12-16T16:45:00.000Z"));
+    const afterIn = await service.checkinByToken(security, qrToken);
+    expect(afterIn.pass.status).toBe("USED");
+    expect(afterIn.pass.actualReturnAt?.toISOString()).toBe("2026-12-16T16:45:00.000Z");
+    expect(afterIn.pass.checkedInById).toBe(security.id);
+    expect(afterIn.direction).toBe("COMPLETED");
+    expect(afterIn.isLate).toBe(false);
+
+    await expect(service.checkinByToken(security, qrToken)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+  });
+
+  it("rejects check-in before check-out, too-early and too-late check-outs, and tampered tokens", async () => {
+    const { service, student, security, approvedPass, setNow } = await setupQr();
+    const approved = await approvedPass();
+    const { qrToken } = await service.issueQrToken(
+      { id: student.id, role: "STUDENT" },
+      approved.id,
+    );
+
+    await expect(service.checkinByToken(security, qrToken)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+
+    // 2 hours before the window: outside the 30-minute early gate.
+    setNow(new Date("2026-12-16T07:00:00.000Z"));
+    await expect(service.checkoutByToken(security, qrToken)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+
+    // After the expected return the window has ended.
+    setNow(new Date("2026-12-16T17:30:00.000Z"));
+    await expect(service.checkoutByToken(security, qrToken)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+
+    await expect(service.checkoutByToken(security, `${qrToken}x`)).rejects.toMatchObject({
+      statusCode: 422,
+    });
+  });
+
+  it("still records a late check-in (curfew flagging happens later)", async () => {
+    const { service, student, security, approvedPass, setNow } = await setupQr();
+    const approved = await approvedPass();
+    const { qrToken } = await service.issueQrToken(
+      { id: student.id, role: "STUDENT" },
+      approved.id,
+    );
+
+    setNow(new Date("2026-12-16T09:00:00.000Z"));
+    await service.checkoutByToken(security, qrToken);
+
+    setNow(new Date("2026-12-16T19:05:00.000Z")); // 2h05m late
+    const preview = await service.previewByToken(qrToken);
+    expect(preview.isLate).toBe(true);
+    expect(preview.lateMinutes).toBe(125);
+
+    const back = await service.checkinByToken(security, qrToken);
+    expect(back.pass.status).toBe("USED");
+    expect(back.isLate).toBe(true);
+    expect(back.lateMinutes).toBe(125);
   });
 });

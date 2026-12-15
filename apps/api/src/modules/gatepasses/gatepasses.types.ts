@@ -51,6 +51,23 @@ export interface Actor {
   role: string;
 }
 
+export interface QrIssueResult {
+  pass: GatePassRecord;
+  qrToken: string;
+  expiresAt: Date;
+}
+
+export type GateDirection = "CHECKOUT" | "CHECKIN" | "COMPLETED";
+
+export interface GatePreview {
+  pass: GatePassRecord;
+  direction: GateDirection;
+  student: { id: string; fullName: string; email: string } | null;
+  roomLabel: string | null;
+  isLate: boolean;
+  lateMinutes: number;
+}
+
 /** Domain-level create input (validator strings are mapped to Dates here). */
 export interface CreateGatePassCommand {
   studentId: string;

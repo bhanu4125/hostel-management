@@ -31,6 +31,11 @@ export const rejectGatePassSchema = z.object({
 });
 export type RejectGatePassInput = z.infer<typeof rejectGatePassSchema>;
 
+export const verifyGatePassTokenSchema = z.object({
+  token: z.string().trim().min(1, "QR token is required").max(2048),
+});
+export type VerifyGatePassTokenInput = z.infer<typeof verifyGatePassTokenSchema>;
+
 export const listGatePassesQuerySchema = paginationQuerySchema.extend({
   studentId: idSchema.optional(),
   status: gatePassStatusSchema.optional(),

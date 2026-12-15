@@ -9,6 +9,7 @@ import {
   createGatePassSchema,
   listGatePassesQuerySchema,
   rejectGatePassSchema,
+  verifyGatePassTokenSchema,
 } from "./gatepasses.validator.js";
 
 /**
@@ -36,6 +37,34 @@ export function createGatePassesRouter(
     requirePermission("gatepasses:read"),
     validate({ query: listGatePassesQuerySchema }),
     asyncHandler(controller.listPasses),
+  );
+  router.post(
+    "/verify/preview",
+    authenticate,
+    requirePermission("gatepasses:verify"),
+    validate({ body: verifyGatePassTokenSchema }),
+    asyncHandler(controller.previewByToken),
+  );
+  router.post(
+    "/verify/checkout",
+    authenticate,
+    requirePermission("gatepasses:verify"),
+    validate({ body: verifyGatePassTokenSchema }),
+    asyncHandler(controller.checkoutByToken),
+  );
+  router.post(
+    "/verify/checkin",
+    authenticate,
+    requirePermission("gatepasses:verify"),
+    validate({ body: verifyGatePassTokenSchema }),
+    asyncHandler(controller.checkinByToken),
+  );
+  router.get(
+    "/:id/qr",
+    authenticate,
+    requirePermission("gatepasses:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.issueQrToken),
   );
   router.get(
     "/:id",
