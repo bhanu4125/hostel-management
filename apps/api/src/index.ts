@@ -29,6 +29,9 @@ import { createOccupancyRouter } from "./modules/occupancy/occupancy.routes.js";
 import { OccupancyService } from "./modules/occupancy/occupancy.service.js";
 import { CurfewService } from "./modules/gatepasses/gatepasses.curfew-service.js";
 import { PrismaMealOptOutsRepository } from "./modules/meal-opt-outs/meal-opt-outs.repository.js";
+import { PrismaMessHeadcountRepository } from "./modules/mess-headcount/mess-headcount.repository.js";
+import { createMessHeadcountRouter } from "./modules/mess-headcount/mess-headcount.routes.js";
+import { MessHeadcountService } from "./modules/mess-headcount/mess-headcount.service.js";
 import { createMealOptOutsRouter } from "./modules/meal-opt-outs/meal-opt-outs.routes.js";
 import { MealOptOutsService } from "./modules/meal-opt-outs/meal-opt-outs.service.js";
 import { PrismaMessMenusRepository } from "./modules/mess-menus/mess-menus.repository.js";
@@ -90,6 +93,7 @@ const cacheStore = createKeyValueStore(env.REDIS_URL);
 const cacheService = new CacheService(cacheStore);
 const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
 const messMenusService = new MessMenusService(new PrismaMessMenusRepository(prisma), auditService);
+const messHeadcountService = new MessHeadcountService(new PrismaMessHeadcountRepository(prisma));
 const mealOptOutsService = new MealOptOutsService(
   new PrismaMealOptOutsRepository(prisma),
   usersRepository,
@@ -147,6 +151,10 @@ const app = createApp({
   ),
   mealOptOutsRouter: createMealOptOutsRouter(
     mealOptOutsService,
+    authenticate(env.JWT_SECRET, repository),
+  ),
+  messHeadcountRouter: createMessHeadcountRouter(
+    messHeadcountService,
     authenticate(env.JWT_SECRET, repository),
   ),
 });

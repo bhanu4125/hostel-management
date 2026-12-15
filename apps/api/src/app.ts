@@ -19,6 +19,7 @@ export interface AppDependencies {
   gatePassesRouter?: Router;
   messMenusRouter?: Router;
   mealOptOutsRouter?: Router;
+  messHeadcountRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
 }
@@ -83,6 +84,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.mealOptOutsRouter) {
     app.use("/api/v1/meal-opt-outs", deps.mealOptOutsRouter);
+  }
+  if (deps.messHeadcountRouter) {
+    app.use("/api/v1/mess-headcount", deps.messHeadcountRouter);
   }
 
   app.use(notFoundHandler);
