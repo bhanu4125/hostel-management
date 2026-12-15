@@ -11,6 +11,9 @@ import { auditLogger } from "./modules/audit/audit.middleware.js";
 import { PrismaAuditRepository } from "./modules/audit/audit.repository.js";
 import { createAuditRouter } from "./modules/audit/audit.routes.js";
 import { AuditService } from "./modules/audit/audit.service.js";
+import { PrismaAllocationsRepository } from "./modules/allocations/allocations.repository.js";
+import { createAllocationsRouter } from "./modules/allocations/allocations.routes.js";
+import { AllocationsService } from "./modules/allocations/allocations.service.js";
 import { PrismaBlocksRepository } from "./modules/blocks/blocks.repository.js";
 import { createBlocksRouter, createFloorsRouter } from "./modules/blocks/blocks.routes.js";
 import { BlocksService } from "./modules/blocks/blocks.service.js";
@@ -29,10 +32,19 @@ const authService = new AuthService(repository, {
   refreshExpiresInDays: env.JWT_REFRESH_EXPIRES_IN_DAYS,
 });
 
-const usersService = new UsersService(new PrismaUsersRepository(prisma));
+const usersRepository = new PrismaUsersRepository(prisma);
+const usersService = new UsersService(usersRepository);
 const blocksRepository = new PrismaBlocksRepository(prisma);
 const blocksService = new BlocksService(blocksRepository);
-const roomsService = new RoomsService(new PrismaRoomsRepository(prisma), blocksRepository);
+const roomsRepository = new PrismaRoomsRepository(prisma);
+const roomsService = new RoomsService(roomsRepository, blocksRepository);
+const auditService = new AuditService(new PrismaAuditRepository(prisma));
+const allocationsService = new AllocationsService(
+  new PrismaAllocationsRepository(prisma),
+  roomsRepository,
+  usersRepository,
+  auditService,
+);
 
 // Credential endpoints are the brute-force surface: cap them tightly.
 // Redis-backed when REDIS_URL is set, in-memory otherwise.
@@ -43,8 +55,6 @@ const authRateLimiter = rateLimit({
   max: 10,
   prefix: "ratelimit:auth",
 });
-
-const auditService = new AuditService(new PrismaAuditRepository(prisma));
 
 const app = createApp({
   auditMiddleware: auditLogger(auditService),
@@ -57,6 +67,10 @@ const app = createApp({
   floorsRouter: createFloorsRouter(blocksService, authenticate(env.JWT_SECRET, repository)),
   roomsRouter: createRoomsRouter(roomsService, authenticate(env.JWT_SECRET, repository)),
   bedsRouter: createBedsRouter(roomsService, authenticate(env.JWT_SECRET, repository)),
+  allocationsRouter: createAllocationsRouter(
+    allocationsService,
+    authenticate(env.JWT_SECRET, repository),
+  ),
 });
 
 const server = app.listen(env.API_PORT, () => {
