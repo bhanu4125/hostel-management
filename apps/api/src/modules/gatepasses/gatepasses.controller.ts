@@ -1,18 +1,23 @@
 import type { Request, Response } from "express";
 import { success } from "@hms/shared";
-import { unauthorized } from "../../common/errors.js";
+import { AppError, unauthorized } from "../../common/errors.js";
+import type { CurfewService } from "./gatepasses.curfew-service.js";
 import type { GatePassesService } from "./gatepasses.service.js";
 import type { Actor } from "./gatepasses.types.js";
 import type {
   ApproveGatePassInput,
   CreateGatePassInput,
+  CurfewAlertsQuery,
   ListGatePassesQuery,
   RejectGatePassInput,
   VerifyGatePassTokenInput,
 } from "./gatepasses.validator.js";
 
 export class GatePassesController {
-  constructor(private readonly service: GatePassesService) {}
+  constructor(
+    private readonly service: GatePassesService,
+    private readonly curfew?: CurfewService,
+  ) {}
 
   protected actor(req: Request): Actor {
     if (!req.user) throw unauthorized();
@@ -85,6 +90,18 @@ export class GatePassesController {
   checkinByToken = async (req: Request, res: Response): Promise<void> => {
     const { token } = req.body as VerifyGatePassTokenInput;
     res.status(200).json(success(await this.service.checkinByToken(this.actor(req), token)));
+  };
+
+  getActiveAlerts = async (req: Request, res: Response): Promise<void> => {
+    if (!this.curfew) {
+      throw new AppError(500, "CURFEW_NOT_CONFIGURED", "Curfew alerts are not configured");
+    }
+    const query = req.query as unknown as CurfewAlertsQuery;
+    const result = await this.curfew.getActiveAlerts(this.actor(req), {
+      ...(query.graceMinutes !== undefined ? { graceMinutes: query.graceMinutes } : {}),
+      ...(query.windowHours !== undefined ? { lateWindowHours: query.windowHours } : {}),
+    });
+    res.status(200).json(success(result));
   };
 
   cancelPass = async (req: Request, res: Response): Promise<void> => {

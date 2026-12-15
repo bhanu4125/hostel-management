@@ -68,6 +68,26 @@ export interface GatePreview {
   lateMinutes: number;
 }
 
+export type CurfewAlertKind = "OUT_OVERDUE" | "EXPIRED_UNUSED" | "LATE_RETURN";
+
+export interface CurfewAlert {
+  passId: string;
+  studentId: string;
+  type: GatePassType;
+  kind: CurfewAlertKind;
+  expectedReturnAt: Date;
+  checkedOutAt: Date | null;
+  actualReturnAt: Date | null;
+  /** Minutes beyond expectedReturnAt (+grace) for OUT_OVERDUE/LATE_RETURN; 0 for EXPIRED_UNUSED. */
+  overdueMinutes: number;
+}
+
+export interface ActiveAlertsResult {
+  generatedAt: Date;
+  active: CurfewAlert[];
+  lateReturns: CurfewAlert[];
+}
+
 /** Domain-level create input (validator strings are mapped to Dates here). */
 export interface CreateGatePassCommand {
   studentId: string;

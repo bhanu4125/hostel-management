@@ -27,6 +27,7 @@ import { RoomSwapsService } from "./modules/room-swaps/room-swaps.service.js";
 import { PrismaOccupancyRepository } from "./modules/occupancy/occupancy.repository.js";
 import { createOccupancyRouter } from "./modules/occupancy/occupancy.routes.js";
 import { OccupancyService } from "./modules/occupancy/occupancy.service.js";
+import { CurfewService } from "./modules/gatepasses/gatepasses.curfew-service.js";
 import { PrismaGatePassesRepository } from "./modules/gatepasses/gatepasses.repository.js";
 import { createGatePassesRouter } from "./modules/gatepasses/gatepasses.routes.js";
 import { GatePassesService } from "./modules/gatepasses/gatepasses.service.js";
@@ -82,8 +83,10 @@ const allocationsService = new AllocationsService(
 const cacheStore = createKeyValueStore(env.REDIS_URL);
 const cacheService = new CacheService(cacheStore);
 const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
+const gatePassesRepository = new PrismaGatePassesRepository(prisma);
+const curfewService = new CurfewService(gatePassesRepository);
 const gatePassesService = new GatePassesService(
-  new PrismaGatePassesRepository(prisma),
+  gatePassesRepository,
   usersRepository,
   auditService,
   undefined,
@@ -124,6 +127,7 @@ const app = createApp({
   gatePassesRouter: createGatePassesRouter(
     gatePassesService,
     authenticate(env.JWT_SECRET, repository),
+    curfewService,
   ),
 });
 

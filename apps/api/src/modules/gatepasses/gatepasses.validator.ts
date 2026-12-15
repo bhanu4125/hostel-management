@@ -36,6 +36,12 @@ export const verifyGatePassTokenSchema = z.object({
 });
 export type VerifyGatePassTokenInput = z.infer<typeof verifyGatePassTokenSchema>;
 
+export const curfewAlertsQuerySchema = z.object({
+  graceMinutes: z.coerce.number().int().min(0).max(120).optional(),
+  windowHours: z.coerce.number().int().min(1).max(720).optional(),
+});
+export type CurfewAlertsQuery = z.infer<typeof curfewAlertsQuerySchema>;
+
 export const listGatePassesQuerySchema = paginationQuerySchema.extend({
   studentId: idSchema.optional(),
   status: gatePassStatusSchema.optional(),

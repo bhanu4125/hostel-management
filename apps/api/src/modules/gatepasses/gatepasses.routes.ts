@@ -2,11 +2,13 @@ import { Router, type RequestHandler } from "express";
 import { idParamSchema } from "@hms/shared";
 import { requirePermission } from "../../middleware/rbac.js";
 import { asyncHandler, validate } from "../../middleware/validate.js";
+import type { CurfewService } from "./gatepasses.curfew-service.js";
 import { GatePassesController } from "./gatepasses.controller.js";
 import type { GatePassesService } from "./gatepasses.service.js";
 import {
   approveGatePassSchema,
   createGatePassSchema,
+  curfewAlertsQuerySchema,
   listGatePassesQuerySchema,
   rejectGatePassSchema,
   verifyGatePassTokenSchema,
@@ -20,8 +22,9 @@ import {
 export function createGatePassesRouter(
   service: GatePassesService,
   authenticate: RequestHandler,
+  curfew?: CurfewService,
 ): Router {
-  const controller = new GatePassesController(service);
+  const controller = new GatePassesController(service, curfew);
   const router = Router();
 
   router.post(
@@ -37,6 +40,14 @@ export function createGatePassesRouter(
     requirePermission("gatepasses:read"),
     validate({ query: listGatePassesQuerySchema }),
     asyncHandler(controller.listPasses),
+  );
+  // Registered before /:id so "alerts" is not captured as a pass id.
+  router.get(
+    "/alerts",
+    authenticate,
+    requirePermission("gatepasses:read"),
+    validate({ query: curfewAlertsQuerySchema }),
+    asyncHandler(controller.getActiveAlerts),
   );
   router.post(
     "/verify/preview",
