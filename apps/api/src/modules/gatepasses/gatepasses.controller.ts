@@ -8,6 +8,7 @@ import type {
   CreateGatePassInput,
   ListGatePassesQuery,
   RejectGatePassInput,
+  VerifyGatePassTokenInput,
 } from "./gatepasses.validator.js";
 
 export class GatePassesController {
@@ -63,6 +64,27 @@ export class GatePassesController {
       .json(
         success(await this.service.rejectPass(this.actor(req), req.params["id"] ?? "", reason)),
       );
+  };
+
+  issueQrToken = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.issueQrToken(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  previewByToken = async (req: Request, res: Response): Promise<void> => {
+    const { token } = req.body as VerifyGatePassTokenInput;
+    res.status(200).json(success(await this.service.previewByToken(token)));
+  };
+
+  checkoutByToken = async (req: Request, res: Response): Promise<void> => {
+    const { token } = req.body as VerifyGatePassTokenInput;
+    res.status(200).json(success(await this.service.checkoutByToken(this.actor(req), token)));
+  };
+
+  checkinByToken = async (req: Request, res: Response): Promise<void> => {
+    const { token } = req.body as VerifyGatePassTokenInput;
+    res.status(200).json(success(await this.service.checkinByToken(this.actor(req), token)));
   };
 
   cancelPass = async (req: Request, res: Response): Promise<void> => {

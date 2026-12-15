@@ -1,7 +1,28 @@
 import { paginate } from "@hms/shared";
-import { conflict, forbidden, notFound, validationError } from "../../common/errors.js";
-import type { StudentLookup } from "../allocations/allocations.types.js";
+import { AppError, conflict, forbidden, notFound, validationError } from "../../common/errors.js";
+/** Richer student projection used by the QR preview (name/email for the gate card). */
+export interface GatePassStudentLookup {
+  findUserById(
+    id: string,
+  ): Promise<{
+    id: string;
+    fullName: string;
+    email: string;
+    role: string;
+    isActive: boolean;
+  } | null>;
+}
+
+/** Optional live context for scanner previews (current room label). */
+export interface GatePassContext {
+  allocations?: {
+    findActiveByStudent(studentId: string): Promise<{ bedId: string } | null>;
+  };
+  rooms?: Pick<RoomsRepository, "findBedById" | "findRoomById">;
+}
 import type { AuditService } from "../audit/audit.service.js";
+import type { RoomsRepository } from "../rooms/rooms.repository.js";
+import { createGatePassToken, verifyGatePassToken, type QrTokenPayload } from "./gatepasses.qr.js";
 import { findWindowConflict, validateWindow } from "./gatepasses.policy.js";
 import {
   assertCanApprove,
@@ -9,7 +30,14 @@ import {
   assertNotSelfReview,
 } from "./gatepasses.transitions.js";
 import type { GatePassesRepository } from "./gatepasses.repository.js";
-import type { Actor, CreateGatePassCommand, GatePassRecord } from "./gatepasses.types.js";
+import type {
+  Actor,
+  CreateGatePassCommand,
+  GateDirection,
+  GatePassRecord,
+  GatePreview,
+  QrIssueResult,
+} from "./gatepasses.types.js";
 import type { ListGatePassesQuery } from "./gatepasses.validator.js";
 
 /**
@@ -21,9 +49,11 @@ import type { ListGatePassesQuery } from "./gatepasses.validator.js";
 export class GatePassesService {
   constructor(
     private readonly repository: GatePassesRepository,
-    private readonly students: StudentLookup,
+    private readonly students: GatePassStudentLookup,
     private readonly audit?: Pick<AuditService, "record">,
     private readonly now: () => Date = () => new Date(),
+    private readonly qrSecret?: string,
+    private readonly context: GatePassContext = {},
   ) {}
 
   async createPass(actor: Actor, input: CreateGatePassCommand): Promise<GatePassRecord> {
@@ -159,6 +189,170 @@ export class GatePassesService {
       reason: trimmed,
     });
     return updated;
+  }
+
+  /**
+   * Issues the signed QR token for an APPROVED pass (owner or staff-adjacent
+   * readers via route permission + ownership check in getPass semantics).
+   */
+  async issueQrToken(actor: Actor, id: string): Promise<QrIssueResult> {
+    const pass = await this.getPass(actor, id);
+    if (pass.status !== "APPROVED") {
+      throw conflict(
+        pass.status === "PENDING"
+          ? "Gate pass is not approved yet"
+          : `A ${pass.status.toLowerCase().replace(/_/g, " ")} pass has no QR token`,
+      );
+    }
+    const secret = this.requireQrSecret();
+    return {
+      pass,
+      qrToken: createGatePassToken(pass, secret, this.now()),
+      expiresAt: pass.expectedReturnAt,
+    };
+  }
+
+  /** Scanner preview: verify signature and describe the pass + student + room. */
+  async previewByToken(token: string): Promise<GatePreview> {
+    const { pass } = await this.verifiedPass(token);
+    const now = this.now();
+    const studentRecord = await this.students.findUserById(pass.studentId);
+    const lateMinutes =
+      pass.actualReturnAt === null && now.getTime() > pass.expectedReturnAt.getTime()
+        ? Math.floor((now.getTime() - pass.expectedReturnAt.getTime()) / 60000)
+        : 0;
+    return {
+      pass,
+      direction: this.directionOf(pass),
+      student: studentRecord
+        ? { id: studentRecord.id, fullName: studentRecord.fullName, email: studentRecord.email }
+        : null,
+      roomLabel: await this.roomLabelFor(pass.studentId),
+      isLate: lateMinutes > 0,
+      lateMinutes,
+    };
+  }
+
+  /**
+   * Security check-out: records the exact exit timestamp. A pass can be
+   * checked out from 30 minutes before its window until its expected
+   * return; after that the window has ended.
+   */
+  async checkoutByToken(actor: Actor, token: string): Promise<GatePreview> {
+    const { pass } = await this.verifiedPass(token);
+    const now = this.now();
+    if (pass.status !== "APPROVED") {
+      throw conflict(
+        `A ${pass.status.toLowerCase().replace(/_/g, " ")} pass cannot be checked out`,
+      );
+    }
+    if (pass.checkedOutAt !== null) {
+      throw conflict("Student has already been checked out for this pass");
+    }
+    if (now.getTime() < pass.exitAt.getTime() - 30 * 60 * 1000) {
+      throw conflict("Too early to check out — gate opens 30 minutes before the pass window");
+    }
+    if (now.getTime() > pass.expectedReturnAt.getTime()) {
+      throw conflict("Pass window has ended; check-out is no longer possible");
+    }
+    const updated = await this.repository.update(pass.id, {
+      checkedOutAt: now,
+      checkedOutById: actor.id,
+    });
+    if (!updated) throw notFound("Gate pass");
+    await this.recordAudit(actor.id, "UPDATE", updated, {
+      studentId: pass.studentId,
+      checkedOutAt: now.toISOString(),
+    });
+    return this.previewFor(updated);
+  }
+
+  /**
+   * Security check-in: records the exact return timestamp and completes the
+   * pass (USED). Late returns are accepted here — the curfew detector
+   * (PR #31) flags them from the recorded timestamps.
+   */
+  async checkinByToken(actor: Actor, token: string): Promise<GatePreview> {
+    const { pass } = await this.verifiedPass(token);
+    const now = this.now();
+    if (pass.status !== "APPROVED" || pass.checkedOutAt === null || pass.actualReturnAt !== null) {
+      throw conflict("This pass is not currently checked out");
+    }
+    const lateMinutes = Math.max(
+      0,
+      Math.floor((now.getTime() - pass.expectedReturnAt.getTime()) / 60000),
+    );
+    const updated = await this.repository.update(pass.id, {
+      actualReturnAt: now,
+      checkedInById: actor.id,
+      status: "USED",
+    });
+    if (!updated) throw notFound("Gate pass");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: pass.studentId,
+      toStatus: "USED",
+      checkedInAt: now.toISOString(),
+      lateMinutes,
+    });
+    return this.previewFor(updated);
+  }
+
+  private directionOf(pass: GatePassRecord): GateDirection {
+    if (pass.actualReturnAt !== null || pass.status === "USED") return "COMPLETED";
+    return pass.checkedOutAt !== null ? "CHECKIN" : "CHECKOUT";
+  }
+
+  private async previewFor(pass: GatePassRecord): Promise<GatePreview> {
+    const studentRecord = await this.students.findUserById(pass.studentId);
+    const lateMinutes =
+      pass.actualReturnAt !== null &&
+      pass.actualReturnAt.getTime() > pass.expectedReturnAt.getTime()
+        ? Math.floor((pass.actualReturnAt.getTime() - pass.expectedReturnAt.getTime()) / 60000)
+        : 0;
+    return {
+      pass,
+      direction: this.directionOf(pass),
+      student: studentRecord
+        ? { id: studentRecord.id, fullName: studentRecord.fullName, email: studentRecord.email }
+        : null,
+      roomLabel: await this.roomLabelFor(pass.studentId),
+      isLate: lateMinutes > 0,
+      lateMinutes,
+    };
+  }
+
+  private async roomLabelFor(studentId: string): Promise<string | null> {
+    const allocations = this.context.allocations;
+    const rooms = this.context.rooms;
+    if (!allocations || !rooms) return null;
+    const allocation = await allocations.findActiveByStudent(studentId);
+    if (!allocation) return null;
+    const bed = await rooms.findBedById(allocation.bedId);
+    if (!bed) return null;
+    const room = await rooms.findRoomById(bed.roomId);
+    return room ? `Room ${room.roomNumber} · Bed ${bed.bedNumber}` : null;
+  }
+
+  private requireQrSecret(): string {
+    if (!this.qrSecret) {
+      throw new AppError(500, "QR_NOT_CONFIGURED", "QR signing is not configured on this server");
+    }
+    return this.qrSecret;
+  }
+
+  private async verifiedPass(
+    token: string,
+  ): Promise<{ pass: GatePassRecord; payload: QrTokenPayload }> {
+    const secret = this.requireQrSecret();
+    const result = verifyGatePassToken(token, secret, this.now());
+    if (!result.valid) {
+      throw validationError(`Invalid gate pass QR: ${result.error}`);
+    }
+    const pass = await this.requirePass(result.payload.passId);
+    if (pass.studentId !== result.payload.studentId) {
+      throw validationError("Invalid gate pass QR: payload does not match the pass");
+    }
+    return { pass, payload: result.payload };
   }
 
   async requirePass(id: string): Promise<GatePassRecord> {
