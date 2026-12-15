@@ -15,6 +15,7 @@ export interface AppDependencies {
   allocationsRouter?: Router;
   waitlistRouter?: Router;
   roomSwapsRouter?: Router;
+  occupancyRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
 }
@@ -67,6 +68,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.roomSwapsRouter) {
     app.use("/api/v1/room-swaps", deps.roomSwapsRouter);
+  }
+  if (deps.occupancyRouter) {
+    app.use("/api/v1/occupancy", deps.occupancyRouter);
   }
 
   app.use(notFoundHandler);
