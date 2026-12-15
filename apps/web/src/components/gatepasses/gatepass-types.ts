@@ -35,6 +35,30 @@ export const TYPE_HINTS: Record<GatePassType, string> = {
   HOME_LEAVE: "At least 24 hours, up to 14 days.",
 };
 
+export type CurfewAlertKind = "OUT_OVERDUE" | "EXPIRED_UNUSED" | "LATE_RETURN";
+
+export interface CurfewAlertView {
+  passId: string;
+  studentId: string;
+  type: GatePassType;
+  kind: CurfewAlertKind;
+  expectedReturnAt: string;
+  checkedOutAt: string | null;
+  actualReturnAt: string | null;
+  overdueMinutes: number;
+  studentLabel?: string;
+}
+
+export function formatOverdueMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes}m overdue`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours < 24) return mins > 0 ? `${hours}h ${mins}m overdue` : `${hours}h overdue`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h overdue` : `${days}d overdue`;
+}
+
 export function formatWindow(pass: GatePassView): string {
   const fmt = (iso: string) =>
     new Date(iso).toLocaleString([], {
