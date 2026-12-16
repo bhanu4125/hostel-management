@@ -1,0 +1,125 @@
+import { randomUUID } from "node:crypto";
+import { paginate } from "@hms/shared";
+import { AppError, badRequest, notFound } from "../../common/errors.js";
+import type { FileStorage } from "./files.storage.js";
+import type { FilesRepository } from "./files.repository.js";
+import type { Actor, FileView, StoredFileRecord, UploadInput } from "./files.types.js";
+
+/** Content types accepted for avatars, complaint attachments and gallery photos. */
+export const ALLOWED_MIME_TYPES: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "application/pdf": ".pdf",
+};
+
+export const DEFAULT_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+const STAFF_ROLES = new Set(["ADMIN", "WARDEN", "CARETAKER", "MESS_MANAGER", "ACCOUNTANT"]);
+
+export interface FilesServiceOptions {
+  maxSizeBytes?: number;
+}
+
+/**
+ * File storage core: validated uploads into a storage adapter with metadata
+ * in the repository. Reading is owner-or-staff; other students get a 404 so
+ * file existence is never enumerable across accounts.
+ */
+export class FilesService {
+  private readonly maxSizeBytes: number;
+
+  constructor(
+    private readonly repository: FilesRepository,
+    private readonly storage: FileStorage,
+    options: FilesServiceOptions = {},
+  ) {
+    this.maxSizeBytes = options.maxSizeBytes ?? DEFAULT_MAX_FILE_SIZE_BYTES;
+  }
+
+  async upload(actor: Actor, input: UploadInput): Promise<FileView> {
+    const extension = ALLOWED_MIME_TYPES[input.mimeType];
+    if (!extension) {
+      throw new AppError(
+        415,
+        "UNSUPPORTED_MEDIA_TYPE",
+        `Unsupported file type "${input.mimeType}". Allowed: ${Object.keys(ALLOWED_MIME_TYPES).join(", ")}`,
+      );
+    }
+    if (input.buffer.length === 0) {
+      throw badRequest("File is empty");
+    }
+    if (input.buffer.length > this.maxSizeBytes) {
+      throw new AppError(
+        413,
+        "PAYLOAD_TOO_LARGE",
+        `File exceeds the maximum size of ${this.maxSizeBytes} bytes`,
+      );
+    }
+
+    const filename = sanitizeFilename(input.filename);
+    const storageKey = `${actor.id}/${randomUUID()}${extension}`;
+    await this.storage.put(storageKey, input.buffer, input.mimeType);
+    try {
+      return await this.repository.create({
+        ownerId: actor.id,
+        filename,
+        mimeType: input.mimeType,
+        size: input.buffer.length,
+        storageKey,
+        entityType: input.entityType ?? null,
+        entityId: input.entityId ?? null,
+      });
+    } catch (error) {
+      // Do not orphan the binary when the metadata write fails.
+      await this.storage.delete(storageKey).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async getForActor(actor: Actor, id: string): Promise<FileView> {
+    return this.requireVisible(actor, id);
+  }
+
+  async download(actor: Actor, id: string): Promise<{ file: StoredFileRecord; buffer: Buffer }> {
+    const file = await this.requireVisible(actor, id);
+    const buffer = await this.storage.get(file.storageKey);
+    if (!buffer) throw notFound("File content");
+    return { file, buffer };
+  }
+
+  async listMine(actor: Actor, page: number, limit: number) {
+    const { files, total } = await this.repository.listByOwner(actor.id, page, limit);
+    return paginate(files, { page, limit, total });
+  }
+
+  async listByEntity(actor: Actor, entityType: string, entityId: string): Promise<FileView[]> {
+    const files = await this.repository.listByEntity(entityType, entityId);
+    if (STAFF_ROLES.has(actor.role)) return files;
+    return files.filter((f) => f.ownerId === actor.id);
+  }
+
+  async delete(actor: Actor, id: string): Promise<void> {
+    const file = await this.repository.findById(id);
+    if (!file || file.ownerId !== actor.id) throw notFound("File");
+    await this.repository.delete(id);
+    await this.storage.delete(file.storageKey).catch(() => undefined);
+  }
+
+  private async requireVisible(actor: Actor, id: string): Promise<StoredFileRecord> {
+    const file = await this.repository.findById(id);
+    if (!file) throw notFound("File");
+    if (file.ownerId !== actor.id && !STAFF_ROLES.has(actor.role)) {
+      throw notFound("File");
+    }
+    return file;
+  }
+}
+
+/** Strip any client-supplied path so display names can never traverse. */
+export function sanitizeFilename(filename: string): string {
+  const base = filename.split(/[\\/]/).pop()?.trim() ?? "";
+  const cleaned = base.replace(/[^\w.\- ]+/g, "_").slice(0, 160);
+  return cleaned.length > 0 ? cleaned : "upload";
+}
