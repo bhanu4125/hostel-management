@@ -35,7 +35,33 @@ export class ComplaintsService {
     private readonly blocks?: BlocksRepository,
     private readonly audit?: Pick<AuditService, "record">,
     private readonly now: () => Date = () => new Date(),
+    private readonly notifyFn?: (input: {
+      userId: string;
+      title: string;
+      body: string;
+      entityType?: string | null;
+      entityId?: string | null;
+    }) => Promise<unknown>,
   ) {}
+
+  private async notifyStudent(
+    complaint: ComplaintRecord,
+    title: string,
+    body: string,
+  ): Promise<void> {
+    if (!this.notifyFn) return;
+    try {
+      await this.notifyFn({
+        userId: complaint.studentId,
+        title,
+        body,
+        entityType: "Complaint",
+        entityId: complaint.id,
+      });
+    } catch {
+      // Notifications are best-effort; never fail the transition.
+    }
+  }
 
   async createComplaint(actor: Actor, input: CreateComplaintInput): Promise<ComplaintView> {
     if (actor.role === "STUDENT" && input.studentId !== actor.id) {
@@ -163,6 +189,11 @@ export class ComplaintsService {
       toStatus: "ASSIGNED",
       assignedToId,
     });
+    await this.notifyStudent(
+      updated,
+      "Complaint assigned",
+      `A technician was assigned to "${updated.title}".`,
+    );
     return this.toView(updated);
   }
 
@@ -178,6 +209,7 @@ export class ComplaintsService {
       fromStatus: complaint.status,
       toStatus: "IN_PROGRESS",
     });
+    await this.notifyStudent(updated, "Work started", `Work has started on "${updated.title}".`);
     return this.toView(updated);
   }
 
@@ -203,6 +235,11 @@ export class ComplaintsService {
       fromStatus: complaint.status,
       toStatus: "RESOLVED",
     });
+    await this.notifyStudent(
+      updated,
+      "Complaint resolved",
+      `"${updated.title}" was resolved: ${notes}`,
+    );
     return this.toView(updated);
   }
 
@@ -222,6 +259,11 @@ export class ComplaintsService {
       toStatus: "IN_PROGRESS",
       reopened: true,
     });
+    await this.notifyStudent(
+      updated,
+      "Complaint reopened",
+      `"${updated.title}" was reopened for rework.`,
+    );
     return this.toView(updated);
   }
 
@@ -244,6 +286,19 @@ export class ComplaintsService {
       fromStatus: complaint.status,
       toStatus: "CLOSED",
     });
+    if (updated.assignedToId && updated.assignedToId !== actor.id && this.notifyFn) {
+      try {
+        await this.notifyFn({
+          userId: updated.assignedToId,
+          title: "Complaint closed",
+          body: `"${updated.title}" was closed by the student.`,
+          entityType: "Complaint",
+          entityId: updated.id,
+        });
+      } catch {
+        // Best-effort notification.
+      }
+    }
     return this.toView(updated);
   }
 
