@@ -258,6 +258,7 @@ const app = createApp({
   notificationsRouter: createNotificationsRouter(
     notificationsService,
     authenticate(env.JWT_SECRET, repository),
+    { jwtSecret: env.JWT_SECRET },
   ),
 });
 
