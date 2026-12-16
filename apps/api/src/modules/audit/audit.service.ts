@@ -1,4 +1,5 @@
 import { paginate } from "@hms/shared";
+import { notFound } from "../../common/errors.js";
 import type { ListAuditQuery } from "./audit.validator.js";
 import type { AuditRepository } from "./audit.repository.js";
 import type { AuditRecord, FieldDiff, RecordAuditInput } from "./audit.types.js";
@@ -64,8 +65,17 @@ export class AuditService {
       limit: query.limit,
       ...(query.actorId ? { actorId: query.actorId } : {}),
       ...(query.entity ? { entity: query.entity } : {}),
+      ...(query.entityId ? { entityId: query.entityId } : {}),
       ...(query.action ? { action: query.action } : {}),
+      ...(query.from ? { from: new Date(query.from) } : {}),
+      ...(query.to ? { to: new Date(query.to) } : {}),
     });
     return paginate(entries, { page: query.page, limit: query.limit, total });
+  }
+
+  async getById(id: string): Promise<AuditRecord> {
+    const entry = await this.repository.findById(id);
+    if (!entry) throw notFound("Audit log entry");
+    return entry;
   }
 }
