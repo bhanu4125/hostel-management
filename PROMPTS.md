@@ -3,6 +3,45 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 3C — Fees, Visitors, Attendance, Notices (2026-12-16)
+
+### Prompt
+
+> Execute Phase 3C as separate sequential PRs: (1) semester fee invoices
+> with automatic mess-rebate deduction, (2) payments with late-fine
+> calculator + receipt payload, (3) security visitor log with ID proof,
+> (4) floor-by-floor night roll-call + absentee summary, (5) targeted
+> notice board with pinning/expiry, (6) fees ledger web, (7) visitors/
+> roll-call/notices web, (8) Phase 3C integration tests.
+
+### Execution notes & decisions
+
+- **Money is integer minor units in the API** (paise), converted to the
+  legacy Decimal columns only at the Prisma boundary. Rebates are never
+  hand-entered: invoice generation sums the student's approved opt-outs
+  for the rebate month via the mess policy summarizer.
+- **Late fine:** ₹50/overdue calendar day capped at 20% of the invoice
+  amount, assessed (never decreasing) at payment time; OVERDUE is a
+  derived status applied consistently in views and list filtering.
+- **Privacy:** visitor ID proof numbers are stored masked (last 4
+  characters only) — the full number never persists.
+- **Roll-call residents** are derived live from ACTIVE allocations →
+  beds → rooms → floors, so vacated students vanish from the sheet and
+  unmarked residents are reported explicitly (never assumed present).
+- **Notice targeting** resolves a student's block/floor from their active
+  bed allocation at read time; pinned-first ordering and expiry hiding
+  are pure functions (`notices.targeting.ts`).
+- Web follows the established container/presentational split; receipt is
+  a printable editorial view fed by the receipt payload endpoint.
+
+### Verification at end of Phase 3C
+
+- PRs #49–#56 merged sequentially, each green on lint/typecheck/vitest
+  (plus `next build` on web PRs).
+- New tests: invoices 8, payments/fines 7, visitors 6, roll-call 5,
+  notices 5, web fees 5, web visitors/rollcall/notices 10, Phase 3C
+  integration 6.
+
 ## Phase 3B — Maintenance & SLA (2026-12-16)
 
 ### Prompt
