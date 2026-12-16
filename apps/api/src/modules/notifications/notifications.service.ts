@@ -1,7 +1,15 @@
 import { EventEmitter } from "node:events";
 import { paginate } from "@hms/shared";
 import { notFound } from "../../common/errors.js";
+import type { EmailService } from "./notifications.email.js";
 import type { NotificationsRepository } from "./notifications.repository.js";
+
+export interface NotificationsDeps {
+  users?: {
+    findUserById(id: string): Promise<{ email: string } | null>;
+  };
+  email?: EmailService;
+}
 import type { NotificationRecord, NotificationView, NotifyInput } from "./notifications.types.js";
 
 export type NotificationListener = (notification: NotificationRecord) => void;
@@ -15,13 +23,30 @@ export type NotificationListener = (notification: NotificationRecord) => void;
 export class NotificationsService {
   private readonly emitter = new EventEmitter();
 
-  constructor(private readonly repository: NotificationsRepository) {
+  constructor(
+    private readonly repository: NotificationsRepository,
+    private readonly deps: NotificationsDeps = {},
+  ) {
     this.emitter.setMaxListeners(0); // SSE streams are per-connection listeners
   }
 
   async notify(input: NotifyInput): Promise<NotificationRecord> {
     const record = await this.repository.create(input);
     this.emitter.emit(`user:${input.userId}`, record);
+    if (this.deps.email && this.deps.users) {
+      try {
+        const user = await this.deps.users.findUserById(input.userId);
+        if (user) {
+          await this.deps.email.queue({
+            to: user.email,
+            subject: input.title,
+            body: input.body,
+          });
+        }
+      } catch {
+        // Email is best-effort; the in-app notification already landed.
+      }
+    }
     return record;
   }
 

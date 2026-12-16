@@ -35,6 +35,10 @@ import { MealFeedbackService } from "./modules/mess-feedback/mess-feedback.servi
 import { PrismaExecutiveAnalyticsRepository } from "./modules/executive-analytics/executive-analytics.repository.js";
 import { createExecutiveAnalyticsRouter } from "./modules/executive-analytics/executive-analytics.routes.js";
 import { ExecutiveAnalyticsService } from "./modules/executive-analytics/executive-analytics.service.js";
+import {
+  EmailService,
+  PrismaEmailOutboxRepository,
+} from "./modules/notifications/notifications.email.js";
 import { PrismaNotificationsRepository } from "./modules/notifications/notifications.repository.js";
 import { createNotificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { NotificationsService } from "./modules/notifications/notifications.service.js";
@@ -152,7 +156,11 @@ const feeInvoicesService = new FeeInvoicesService(
   undefined,
   new PrismaFeePaymentsRepository(prisma),
 );
-const notificationsService = new NotificationsService(new PrismaNotificationsRepository(prisma));
+const emailService = new EmailService(new PrismaEmailOutboxRepository(prisma));
+const notificationsService = new NotificationsService(new PrismaNotificationsRepository(prisma), {
+  users: usersRepository,
+  email: emailService,
+});
 const complaintsService = new ComplaintsService(
   new PrismaComplaintsRepository(prisma),
   usersRepository,
@@ -258,7 +266,7 @@ const app = createApp({
   notificationsRouter: createNotificationsRouter(
     notificationsService,
     authenticate(env.JWT_SECRET, repository),
-    { jwtSecret: env.JWT_SECRET },
+    { jwtSecret: env.JWT_SECRET, emailService },
   ),
 });
 
