@@ -78,7 +78,8 @@ describe("ComplaintsService.createComplaint", () => {
     });
     expect(created.status).toBe("OPEN");
     expect(created.blockId).toBe(blockA.id);
-    expect(created.slaDueAt).toBeNull();
+    // HIGH priority → 12h SLA from the service clock (2026-12-15T08:00Z).
+    expect(created.slaDueAt?.toISOString()).toBe("2026-12-15T20:00:00.000Z");
   });
 
   it("rejects block/room mismatch and unknown room/block", async () => {

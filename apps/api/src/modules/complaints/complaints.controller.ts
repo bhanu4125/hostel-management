@@ -61,6 +61,10 @@ export class ComplaintsController {
     );
   };
 
+  getBreaches = async (req: Request, res: Response): Promise<void> => {
+    res.status(200).json(success(await this.service.getBreaches(this.actor(req))));
+  };
+
   deleteComplaint = async (req: Request, res: Response): Promise<void> => {
     res
       .status(200)

@@ -446,6 +446,7 @@ model Complaint {
   description     String
   status          ComplaintStatus   @default(OPEN)
   priority        ComplaintPriority @default(MEDIUM)
+  slaDueAt        DateTime?
   assignedToId    String?           @db.Uuid
   assignedTo      User?             @relation("ComplaintAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   resolutionNotes String?

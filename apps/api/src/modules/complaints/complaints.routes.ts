@@ -37,6 +37,12 @@ export function createComplaintsRouter(
     asyncHandler(controller.listComplaints),
   );
   router.get(
+    "/sla/breaches",
+    authenticate,
+    requirePermission("complaints:read"),
+    asyncHandler(controller.getBreaches),
+  );
+  router.get(
     "/:id",
     authenticate,
     requirePermission("complaints:read"),
