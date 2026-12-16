@@ -4,8 +4,10 @@ import { unauthorized } from "../../common/errors.js";
 import type { ComplaintsService } from "./complaints.service.js";
 import type { Actor } from "./complaints.types.js";
 import type {
+  AssignComplaintInput,
   CreateComplaintInput,
   ListComplaintsQuery,
+  ResolveComplaintInput,
   UpdateComplaintInput,
 } from "./complaints.validator.js";
 
@@ -63,6 +65,50 @@ export class ComplaintsController {
 
   getBreaches = async (req: Request, res: Response): Promise<void> => {
     res.status(200).json(success(await this.service.getBreaches(this.actor(req))));
+  };
+
+  assignComplaint = async (req: Request, res: Response): Promise<void> => {
+    const { assignedToId } = req.body as AssignComplaintInput;
+    res
+      .status(200)
+      .json(
+        success(
+          await this.service.assignComplaint(this.actor(req), req.params["id"] ?? "", assignedToId),
+        ),
+      );
+  };
+
+  startWork = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.startWork(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  resolveComplaint = async (req: Request, res: Response): Promise<void> => {
+    const { resolutionNotes } = req.body as ResolveComplaintInput;
+    res
+      .status(200)
+      .json(
+        success(
+          await this.service.resolveComplaint(
+            this.actor(req),
+            req.params["id"] ?? "",
+            resolutionNotes,
+          ),
+        ),
+      );
+  };
+
+  reopenComplaint = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.reopenComplaint(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  closeComplaint = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.closeComplaint(this.actor(req), req.params["id"] ?? "")));
   };
 
   deleteComplaint = async (req: Request, res: Response): Promise<void> => {
