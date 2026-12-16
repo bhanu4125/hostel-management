@@ -82,6 +82,13 @@ export function createFilesRouter(service: FilesService, authenticate: RequestHa
     asyncHandler(controller.listMine),
   );
   router.get(
+    "/gallery",
+    authenticate,
+    requirePermission("files:read"),
+    validate({ query: paginationQuerySchema }),
+    asyncHandler(controller.listGallery),
+  );
+  router.get(
     "/by-entity",
     authenticate,
     requirePermission("files:read"),

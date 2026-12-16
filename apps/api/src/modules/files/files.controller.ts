@@ -39,6 +39,12 @@ export class FilesController {
     res.status(200).json(await this.service.listMine(this.actor(req), query.page, query.limit));
   };
 
+  listGallery = async (req: Request, res: Response): Promise<void> => {
+    this.actor(req);
+    const query = req.query as unknown as PaginationQuery;
+    res.status(200).json(await this.service.listGallery(this.actor(req), query.page, query.limit));
+  };
+
   listByEntity = async (req: Request, res: Response): Promise<void> => {
     const query = req.query as unknown as ListByEntityQuery;
     res
