@@ -470,7 +470,12 @@ model FeeInvoice {
   issuedById    String?          @db.Uuid
   issuedBy      User?            @relation("FeeInvoiceIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
   invoiceNumber String           @unique
+  semester      String?
   description   String?
+  rentMinor     Int              @default(0)
+  messMinor     Int              @default(0)
+  rebateMinor   Int              @default(0)
+  lateFineMinor Int              @default(0)
   amount        Decimal          @db.Decimal(12, 2)
   paidAmount    Decimal          @default(0) @db.Decimal(12, 2)
   dueDate       DateTime         @db.Date

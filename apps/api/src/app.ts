@@ -22,6 +22,7 @@ export interface AppDependencies {
   messHeadcountRouter?: Router;
   messFeedbackRouter?: Router;
   complaintsRouter?: Router;
+  feeInvoicesRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
 }
@@ -95,6 +96,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.complaintsRouter) {
     app.use("/api/v1/complaints", deps.complaintsRouter);
+  }
+  if (deps.feeInvoicesRouter) {
+    app.use("/api/v1/fee-invoices", deps.feeInvoicesRouter);
   }
 
   app.use(notFoundHandler);
