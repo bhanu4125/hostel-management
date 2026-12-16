@@ -133,6 +133,12 @@ enum AttendanceStatus {
   ABSENT
 }
 
+enum NoticeAudience {
+  ALL
+  BLOCK
+  FLOOR
+}
+
 enum FeeInvoiceStatus {
   UNPAID
   PARTIALLY_PAID
@@ -205,6 +211,7 @@ model User {
   gatePassesCheckedIn  GatePass[]     @relation("GatePassCheckin")
   refreshTokens        RefreshToken[]
   auditLogs            AuditLog[]
+  noticesPublished     Notice[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -244,6 +251,7 @@ model Block {
   isActive    Boolean  @default(true)
   floors      Floor[]
   complaints  Complaint[]
+  notices     Notice[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -257,6 +265,7 @@ model Floor {
   isActive    Boolean  @default(true)
   rooms       Room[]
   nightAttendance NightAttendance[]
+  notices         Notice[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -551,6 +560,26 @@ model NightAttendance {
 
   @@unique([date, floorId, studentId])
   @@index([date, floorId, status])
+}
+
+model Notice {
+  id           String         @id @default(uuid()) @db.Uuid
+  title        String
+  body         String
+  audience     NoticeAudience @default(ALL)
+  blockId      String?        @db.Uuid
+  block        Block?         @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  floorId      String?        @db.Uuid
+  floor        Floor?         @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  isPinned     Boolean        @default(false)
+  expiresAt    DateTime?
+  publishedById String        @db.Uuid
+  publishedBy  User           @relation(fields: [publishedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([audience, isPinned, createdAt])
+  @@index([expiresAt])
 }
 
 model AuditLog {
