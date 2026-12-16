@@ -94,4 +94,61 @@ describe("AuditService", () => {
     const listed = await service.list({ page: 1, limit: 20, sortOrder: "asc" });
     expect((listed.data[0]?.metadata as { nested: { value: number } }).nested.value).toBe(1);
   });
+
+  it("filters by entityId and date range, and fetches single entries", async () => {
+    const service = new AuditService(new InMemoryAuditRepository());
+    const first = await service.record({
+      actorId: "admin-1",
+      action: "CREATE",
+      entity: "Complaint",
+      entityId: "c-1",
+      metadata: {},
+    });
+    await service.record({
+      actorId: "admin-1",
+      action: "UPDATE",
+      entity: "Complaint",
+      entityId: "c-2",
+      metadata: {},
+    });
+
+    const byEntityId = await service.list({
+      page: 1,
+      limit: 20,
+      entityId: "c-1",
+      sortOrder: "asc",
+    });
+    expect(byEntityId.data.map((e) => e.entityId)).toEqual(["c-1"]);
+
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    const inRange = await service.list({
+      page: 1,
+      limit: 20,
+      from: yesterday,
+      to: tomorrow,
+      sortOrder: "asc",
+    });
+    expect(inRange.meta?.total).toBe(2);
+    const futureOnly = await service.list({
+      page: 1,
+      limit: 20,
+      from: tomorrow,
+      sortOrder: "asc",
+    });
+    expect(futureOnly.meta?.total).toBe(0);
+    const pastOnly = await service.list({
+      page: 1,
+      limit: 20,
+      to: yesterday,
+      sortOrder: "asc",
+    });
+    expect(pastOnly.meta?.total).toBe(0);
+
+    const fetched = await service.getById(first.id);
+    expect(fetched.entityId).toBe("c-1");
+    await expect(service.getById("550e8400-e29b-41d4-a716-446655440000")).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
 });

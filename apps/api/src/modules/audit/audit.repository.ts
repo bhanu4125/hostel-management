@@ -13,6 +13,7 @@ import type {
  */
 export interface AuditRepository {
   create(input: RecordAuditInput): Promise<AuditRecord>;
+  findById(id: string): Promise<AuditRecord | null>;
   list(query: AuditListQuery): Promise<AuditListResult>;
 }
 
@@ -34,11 +35,20 @@ export class InMemoryAuditRepository implements AuditRepository {
     return structuredClone(record);
   }
 
+  async findById(id: string): Promise<AuditRecord | null> {
+    const entry = this.entries.find((e) => e.id === id);
+    return entry ? structuredClone(entry) : null;
+  }
+
   async list(query: AuditListQuery): Promise<AuditListResult> {
     let filtered = [...this.entries];
     if (query.actorId) filtered = filtered.filter((e) => e.actorId === query.actorId);
     if (query.entity) filtered = filtered.filter((e) => e.entity === query.entity);
+    if (query.entityId) filtered = filtered.filter((e) => e.entityId === query.entityId);
     if (query.action) filtered = filtered.filter((e) => e.action === query.action);
+    if (query.from)
+      filtered = filtered.filter((e) => e.createdAt.getTime() >= query.from!.getTime());
+    if (query.to) filtered = filtered.filter((e) => e.createdAt.getTime() <= query.to!.getTime());
     filtered.reverse();
     const start = (query.page - 1) * query.limit;
     return {
@@ -58,20 +68,30 @@ export class PrismaAuditRepository implements AuditRepository {
         action: input.action,
         entity: input.entity,
         entityId: input.entityId ?? null,
-        ...(input.metadata
-          ? { metadata: input.metadata as Prisma.InputJsonValue }
-          : {}),
+        ...(input.metadata ? { metadata: input.metadata as Prisma.InputJsonValue } : {}),
         ipAddress: input.ipAddress ?? null,
       },
     });
     return { ...record, metadata: record.metadata as Record<string, unknown> | null };
   }
 
+  async findById(id: string): Promise<AuditRecord | null> {
+    const entry = await this.prisma.auditLog.findUnique({ where: { id } });
+    return entry ? { ...entry, metadata: entry.metadata as Record<string, unknown> | null } : null;
+  }
+
   async list(query: AuditListQuery): Promise<AuditListResult> {
     const where: Prisma.AuditLogWhereInput = {};
     if (query.actorId) where.actorId = query.actorId;
     if (query.entity) where.entity = query.entity;
+    if (query.entityId) where.entityId = query.entityId;
     if (query.action) where.action = query.action;
+    if (query.from || query.to) {
+      where.createdAt = {
+        ...(query.from ? { gte: query.from } : {}),
+        ...(query.to ? { lte: query.to } : {}),
+      };
+    }
     const [entries, total] = await this.prisma.$transaction([
       this.prisma.auditLog.findMany({
         where,

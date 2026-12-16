@@ -18,7 +18,10 @@ export interface AuditListQuery {
   limit: number;
   actorId?: string;
   entity?: string;
+  entityId?: string;
   action?: AuditActionType;
+  from?: Date;
+  to?: Date;
 }
 
 export interface AuditListResult {
