@@ -74,7 +74,8 @@ describe("refresh cookie transport", () => {
     const loggedOut = await request
       .post("/api/v1/auth/logout")
       .set("Authorization", `Bearer ${accessToken}`)
-      .set("Cookie", cookiePair)
+      .set("Cookie", `${cookiePair}; hms_csrf=csrf-token-for-test`)
+      .set("x-csrf-token", "csrf-token-for-test")
       .send({})
       .expect(200);
     expect(setCookieHeader(loggedOut)).toContain("Max-Age=0");

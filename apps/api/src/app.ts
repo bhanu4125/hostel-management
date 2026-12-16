@@ -1,6 +1,7 @@
 import cors from "cors";
 import express, { type Express, type RequestHandler, type Router } from "express";
 import helmet from "helmet";
+import { csrfProtection } from "./middleware/csrf.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createHealthRouter } from "./modules/health/health.routes.js";
@@ -54,6 +55,7 @@ export function createApp(deps: AppDependencies = {}): Express {
     }),
   );
   app.use(express.json());
+  app.use(csrfProtection(deps.corsOrigins ?? ["http://localhost:3000"]));
   app.use(requestLogger());
   if (deps.auditMiddleware) {
     app.use(deps.auditMiddleware);

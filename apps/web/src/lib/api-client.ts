@@ -67,6 +67,7 @@ export class ApiClient {
   private readonly fetchFn: FetchFn;
   private readonly onAuthFailure: (() => void) | undefined;
   private refreshPromise: Promise<boolean> | null = null;
+  private csrfToken: string | null = null;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
@@ -104,7 +105,33 @@ export class ApiClient {
     return this.execute<T>(path, options, false);
   }
 
+  private async ensureCsrfToken(): Promise<void> {
+    if (this.csrfToken) return;
+    try {
+      const response = await this.fetchFn(`${this.baseUrl}/auth/csrf`, {
+        credentials: "include",
+      });
+      const payload: unknown = await parseJsonBody(response);
+      if (isSuccessEnvelope<{ csrfToken: string }>(payload)) {
+        this.csrfToken = payload.data.csrfToken;
+      }
+    } catch {
+      // Non-browser contexts may not issue cookies; mutations proceed and
+      // the server only enforces CSRF on browser-shaped requests.
+    }
+  }
+
   private async execute<T>(path: string, options: RequestOptions, isRetry: boolean): Promise<T> {
+    const method = (options.method ?? "GET").toUpperCase();
+    const isMutation = !["GET", "HEAD", "OPTIONS"].includes(method);
+    const csrfExempt =
+      path.startsWith("/auth/login") ||
+      path.startsWith("/auth/register") ||
+      path.startsWith("/auth/csrf") ||
+      path.startsWith("/auth/refresh");
+    if (isMutation && !csrfExempt) {
+      await this.ensureCsrfToken();
+    }
     const response = await this.fetchFn(`${this.baseUrl}${path}`, this.buildInit(options));
     const payload: unknown = await parseJsonBody(response);
 
@@ -130,6 +157,9 @@ export class ApiClient {
     const accessToken = this.tokens.getAccessToken();
     if (accessToken && !finalHeaders.has("authorization")) {
       finalHeaders.set("authorization", `Bearer ${accessToken}`);
+    }
+    if (this.csrfToken && !finalHeaders.has("x-csrf-token")) {
+      finalHeaders.set("x-csrf-token", this.csrfToken);
     }
     return {
       credentials: "include",

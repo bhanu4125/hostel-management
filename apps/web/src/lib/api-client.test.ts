@@ -40,17 +40,25 @@ function buildClient(fetchFn: typeof fetch, store = new MemoryTokenStore()) {
 
 describe("ApiClient", () => {
   it("unwraps the success envelope and sends auth + JSON headers", async () => {
-    const fetchFn = vi.fn(async () => jsonResponse(success({ id: 7 })));
+    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/auth/csrf")) {
+        return jsonResponse(success({ csrfToken: "csrf-1" }));
+      }
+      return jsonResponse(success({ id: 7 }));
+    });
     const { client, store } = buildClient(fetchFn as unknown as typeof fetch);
     store.setTokens({ accessToken: "tok-1", refreshToken: "ref-1" });
 
     const data = await client.post<{ id: number }>("/widgets", { name: "Gear" });
     expect(data).toEqual({ id: 7 });
 
-    const [url, init] = (fetchFn.mock.calls[0] ?? []) as unknown as [string, RequestInit];
+    // First call fetches the CSRF token; the mutation itself is second.
+    const [url, init] = (fetchFn.mock.calls[1] ?? []) as unknown as [string, RequestInit];
     expect(url).toBe(`${BASE}/widgets`);
     expect(init.method).toBe("POST");
     expect((init.headers as Headers).get("authorization")).toBe("Bearer tok-1");
+    expect((init.headers as Headers).get("x-csrf-token")).toBe("csrf-1");
     expect(JSON.parse(String(init.body))).toEqual({ name: "Gear" });
   });
 
