@@ -26,6 +26,7 @@ export interface AppDependencies {
   visitorsRouter?: Router;
   nightRollcallRouter?: Router;
   noticesRouter?: Router;
+  executiveAnalyticsRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
 }
@@ -111,6 +112,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.noticesRouter) {
     app.use("/api/v1/notices", deps.noticesRouter);
+  }
+  if (deps.executiveAnalyticsRouter) {
+    app.use("/api/v1/executive-analytics", deps.executiveAnalyticsRouter);
   }
 
   app.use(notFoundHandler);
