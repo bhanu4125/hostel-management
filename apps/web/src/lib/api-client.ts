@@ -96,9 +96,8 @@ export class ApiClient {
   }
 
   logout(): Promise<{ loggedOut: true }> {
-    return this.post<{ loggedOut: true }>("/auth/logout", {
-      refreshToken: this.tokens.getRefreshToken(),
-    });
+    // The httpOnly cookie carries the refresh token; the server clears it.
+    return this.post<{ loggedOut: true }>("/auth/logout", {});
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -133,6 +132,7 @@ export class ApiClient {
       finalHeaders.set("authorization", `Bearer ${accessToken}`);
     }
     return {
+      credentials: "include",
       ...rest,
       headers: finalHeaders,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -149,15 +149,14 @@ export class ApiClient {
   }
 
   private async performRefresh(): Promise<boolean> {
-    const refreshToken = this.tokens.getRefreshToken();
-    if (!refreshToken) {
-      return false;
-    }
     try {
+      // Cookie transport: the httpOnly hms_refresh cookie rides along;
+      // no refresh token is read from (or written to) client storage.
       const response = await this.fetchFn(`${this.baseUrl}/auth/refresh`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
+        credentials: "include",
+        body: JSON.stringify({}),
       });
       const payload: unknown = await parseJsonBody(response);
       if (!response.ok || !isSuccessEnvelope<AuthSession>(payload)) {
@@ -165,10 +164,7 @@ export class ApiClient {
         this.onAuthFailure?.();
         return false;
       }
-      this.tokens.setTokens({
-        accessToken: payload.data.tokens.accessToken,
-        refreshToken: payload.data.tokens.refreshToken,
-      });
+      this.tokens.setAccessToken(payload.data.tokens.accessToken);
       return true;
     } catch {
       this.tokens.clearTokens();

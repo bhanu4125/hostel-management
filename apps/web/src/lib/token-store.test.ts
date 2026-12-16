@@ -12,6 +12,13 @@ describe("MemoryTokenStore", () => {
     expect(store.getAccessToken()).toBeNull();
     expect(store.getRefreshToken()).toBeNull();
   });
+
+  it("updates only the access token in cookie mode", () => {
+    const store = new MemoryTokenStore();
+    store.setAccessToken("only-access");
+    expect(store.getAccessToken()).toBe("only-access");
+    expect(store.getRefreshToken()).toBeNull();
+  });
 });
 
 describe("LocalStorageTokenStore", () => {
