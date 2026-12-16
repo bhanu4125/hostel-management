@@ -1,7 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ExecutiveDashboard, type ExecutiveDashboardProps } from "./ExecutiveDashboard";
+import { formatHours } from "./analytics-types";
 import type { ExecutiveOverviewView } from "./analytics-types";
+
+describe("formatHours", () => {
+  it("formats minutes, hours, and days", () => {
+    expect(formatHours(0.5)).toBe("30m");
+    expect(formatHours(3)).toBe("3.0h");
+    expect(formatHours(50)).toBe("2d 2h");
+  });
+});
 
 const OVERVIEW: ExecutiveOverviewView = {
   generatedAt: "2026-12-20T12:00:00.000Z",

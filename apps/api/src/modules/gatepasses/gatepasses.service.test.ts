@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { hashPassword } from "../auth/auth.security.js";
 import { InMemoryAuditRepository } from "../audit/audit.repository.js";
@@ -477,6 +478,24 @@ describe("signed QR tokens", () => {
     expect(verifyGatePassToken(token, "another-secret-at-least-32-chars!!").valid).toBe(false);
     expect(verifyGatePassToken("not-a-token", QR_SECRET).valid).toBe(false);
     expect(verifyGatePassToken("", QR_SECRET).valid).toBe(false);
+  });
+
+  it("rejects correctly-signed but unreadable or incomplete payloads", () => {
+    const sign = (payloadPart: string) =>
+      `${payloadPart}.${createHmac("sha256", QR_SECRET).update(payloadPart).digest("base64url")}`;
+    const notJson = sign(Buffer.from("not-json", "utf8").toString("base64url"));
+    expect(verifyGatePassToken(notJson, QR_SECRET)).toEqual({
+      valid: false,
+      error: "QR token payload is unreadable",
+    });
+    const incomplete = sign(
+      Buffer.from(JSON.stringify({ passId: "p1" }), "utf8").toString("base64url"),
+    );
+    expect(verifyGatePassToken(incomplete, QR_SECRET)).toEqual({
+      valid: false,
+      error: "QR token payload is incomplete",
+    });
+    expect(verifyGatePassToken("a.b.c", QR_SECRET).valid).toBe(false);
   });
 });
 
