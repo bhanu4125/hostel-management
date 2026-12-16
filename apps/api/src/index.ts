@@ -3,7 +3,8 @@ import { CacheService } from "./cache/cache.service.js";
 import { createKeyValueStore } from "./cache/redis-client.js";
 import { rateLimit } from "./middleware/rate-limit.js";
 import { createApp } from "./app.js";
-import { env } from "./config/env.js";
+import { env, parseCorsOrigins } from "./config/env.js";
+import { createGracefulShutdown } from "./shutdown.js";
 import { authenticate } from "./modules/auth/auth.middleware.js";
 import { PrismaAuthRepository } from "./modules/auth/auth.repository.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
@@ -185,6 +186,7 @@ const authRateLimiter = rateLimit({
 });
 
 const app = createApp({
+  corsOrigins: parseCorsOrigins(env.WEB_ORIGIN),
   auditMiddleware: auditLogger(auditService),
   auditRouter: createAuditRouter(auditService, authenticate(env.JWT_SECRET, repository)),
   authRouter: createAuthRouter(authService, authenticate(env.JWT_SECRET, repository), {
@@ -253,13 +255,11 @@ const server = app.listen(env.API_PORT, () => {
   process.stdout.write(`API listening on http://localhost:${env.API_PORT} (${env.NODE_ENV})\n`);
 });
 
-async function shutdown(signal: string): Promise<void> {
-  process.stdout.write(`Received ${signal}; shutting down\n`);
-  server.close(async () => {
+const shutdown = createGracefulShutdown(server, {
+  disconnect: async () => {
     await prisma.$disconnect();
-    process.exit(0);
-  });
-}
+  },
+});
 
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

@@ -15,7 +15,17 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16).default("dev-only-secret-change-me-32-chars"),
   JWT_ACCESS_EXPIRES_IN: z.string().min(1).default("15m"),
   JWT_REFRESH_EXPIRES_IN_DAYS: z.coerce.number().int().positive().default(30),
+  /** Comma-separated browser origins allowed by CORS (strict allow-list). */
+  WEB_ORIGIN: z.string().optional(),
 });
+
+export function parseCorsOrigins(value: string | undefined): string[] {
+  const origins = (value ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+  return origins.length > 0 ? origins : ["http://localhost:3000"];
+}
 
 export type Env = z.infer<typeof envSchema>;
 

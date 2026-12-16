@@ -1,4 +1,6 @@
+import cors from "cors";
 import express, { type Express, type RequestHandler, type Router } from "express";
+import helmet from "helmet";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createHealthRouter } from "./modules/health/health.routes.js";
@@ -29,6 +31,8 @@ export interface AppDependencies {
   executiveAnalyticsRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
+  /** Browser origins allowed by the strict CORS allow-list (exact matches only). */
+  corsOrigins?: string[];
 }
 
 /**
@@ -40,6 +44,15 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
   app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: deps.corsOrigins ?? ["http://localhost:3000"],
+      methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+      exposedHeaders: ["X-Request-Id"],
+    }),
+  );
   app.use(express.json());
   app.use(requestLogger());
   if (deps.auditMiddleware) {

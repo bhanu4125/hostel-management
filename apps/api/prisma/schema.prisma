@@ -403,6 +403,7 @@ model GatePass {
 
   @@index([studentId, status])
   @@index([status, exitAt])
+  @@index([status, expectedReturnAt])
 }
 
 model MessMenu {
@@ -476,6 +477,7 @@ model Complaint {
 
   @@index([status, priority, createdAt])
   @@index([assignedToId, status])
+  @@index([status, resolvedAt])
 }
 
 // ---------------------------------------------------------------------------
@@ -504,6 +506,7 @@ model FeeInvoice {
 
   @@index([studentId, status])
   @@index([status, dueDate])
+  @@index([semester, status])
   payments      FeePayment[]
 }
 
@@ -596,5 +599,6 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([entity, entityId])
+  @@index([entity, createdAt])
   @@index([createdAt])
 }
