@@ -8,6 +8,7 @@ import type {
   GenerateBatchInvoicesInput,
   GenerateInvoiceInput,
   ListFeeInvoicesQuery,
+  RecordPaymentInput,
 } from "./fee-invoices.validator.js";
 
 export class FeeInvoicesController {
@@ -59,6 +60,29 @@ export class FeeInvoicesController {
     res
       .status(200)
       .json(success(await this.service.getInvoice(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  recordPayment = async (req: Request, res: Response): Promise<void> => {
+    const body = req.body as RecordPaymentInput;
+    const result = await this.service.recordPayment(this.actor(req), req.params["id"] ?? "", {
+      amountMinor: body.amountMinor,
+      method: body.method,
+      reference: body.reference ?? null,
+      ...(body.paidAt ? { paidAt: new Date(body.paidAt) } : {}),
+    });
+    res.status(201).json(success(result));
+  };
+
+  listPayments = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.listPayments(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  getReceipt = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.getReceipt(this.actor(req), req.params["id"] ?? "")));
   };
 
   cancelInvoice = async (req: Request, res: Response): Promise<void> => {

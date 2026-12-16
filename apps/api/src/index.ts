@@ -31,6 +31,7 @@ import { CurfewService } from "./modules/gatepasses/gatepasses.curfew-service.js
 import { PrismaMealFeedbackRepository } from "./modules/mess-feedback/mess-feedback.repository.js";
 import { createMealFeedbackRouter } from "./modules/mess-feedback/mess-feedback.routes.js";
 import { MealFeedbackService } from "./modules/mess-feedback/mess-feedback.service.js";
+import { PrismaFeePaymentsRepository } from "./modules/fee-invoices/fee-payments.repository.js";
 import { PrismaFeeInvoicesRepository } from "./modules/fee-invoices/fee-invoices.repository.js";
 import { createFeeInvoicesRouter } from "./modules/fee-invoices/fee-invoices.routes.js";
 import { FeeInvoicesService } from "./modules/fee-invoices/fee-invoices.service.js";
@@ -107,6 +108,8 @@ const feeInvoicesService = new FeeInvoicesService(
   new PrismaMealOptOutsRepository(prisma),
   allocationsRepository,
   auditService,
+  undefined,
+  new PrismaFeePaymentsRepository(prisma),
 );
 const complaintsService = new ComplaintsService(
   new PrismaComplaintsRepository(prisma),

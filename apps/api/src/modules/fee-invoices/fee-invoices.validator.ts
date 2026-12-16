@@ -35,4 +35,12 @@ export const listFeeInvoicesQuerySchema = paginationQuerySchema.extend({
 });
 export type ListFeeInvoicesQuery = z.infer<typeof listFeeInvoicesQuerySchema>;
 
+export const recordPaymentSchema = z.object({
+  amountMinor: z.number().int().min(1, "Payment amount must be positive"),
+  method: z.enum(["CASH", "UPI", "CARD", "BANK_TRANSFER"]),
+  reference: z.string().trim().max(80).nullable().optional(),
+  paidAt: z.string().datetime({ offset: true }).optional(),
+});
+export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
+
 export { idParamSchema };
