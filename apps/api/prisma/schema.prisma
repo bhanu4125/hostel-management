@@ -513,6 +513,8 @@ model Visitor {
   visitorName  String
   phone        String?
   purpose      String?
+  idProofType  String?
+  idProofNumberMasked String?
   expectedAt   DateTime?
   checkedInAt  DateTime?
   checkedOutAt DateTime?
