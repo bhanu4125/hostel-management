@@ -1,0 +1,62 @@
+import { Router, type RequestHandler } from "express";
+import { idParamSchema } from "@hms/shared";
+import { requirePermission } from "../../middleware/rbac.js";
+import { asyncHandler, validate } from "../../middleware/validate.js";
+import { ComplaintsController } from "./complaints.controller.js";
+import type { ComplaintsService } from "./complaints.service.js";
+import {
+  createComplaintSchema,
+  listComplaintsQuerySchema,
+  updateComplaintSchema,
+} from "./complaints.validator.js";
+
+/**
+ * Complaints (`/api/v1/complaints`). Students create/read/edit their own
+ * while OPEN; staff read/manage all; deletion is warden/admin-only.
+ * SLA breach and assignment endpoints mount here in PRs #44–#45.
+ */
+export function createComplaintsRouter(
+  service: ComplaintsService,
+  authenticate: RequestHandler,
+): Router {
+  const controller = new ComplaintsController(service);
+  const router = Router();
+
+  router.post(
+    "/",
+    authenticate,
+    requirePermission("complaints:create"),
+    validate({ body: createComplaintSchema }),
+    asyncHandler(controller.createComplaint),
+  );
+  router.get(
+    "/",
+    authenticate,
+    requirePermission("complaints:read"),
+    validate({ query: listComplaintsQuerySchema }),
+    asyncHandler(controller.listComplaints),
+  );
+  router.get(
+    "/:id",
+    authenticate,
+    requirePermission("complaints:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.getComplaint),
+  );
+  router.patch(
+    "/:id",
+    authenticate,
+    requirePermission("complaints:update"),
+    validate({ params: idParamSchema, body: updateComplaintSchema }),
+    asyncHandler(controller.updateComplaint),
+  );
+  router.delete(
+    "/:id",
+    authenticate,
+    requirePermission("complaints:delete"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.deleteComplaint),
+  );
+
+  return router;
+}
