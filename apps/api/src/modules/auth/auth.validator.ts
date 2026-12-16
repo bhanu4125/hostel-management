@@ -39,3 +39,36 @@ export const logoutSchema = z.object({
   refreshToken: z.string().min(1).optional(),
 });
 export type LogoutInput = z.infer<typeof logoutSchema>;
+
+export const loginMfaSchema = z.object({
+  mfaToken: z.string().min(1),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app"),
+});
+export type LoginMfaInput = z.infer<typeof loginMfaSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const enableMfaSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app"),
+});
+export type EnableMfaInput = z.infer<typeof enableMfaSchema>;
+
+export const disableMfaSchema = z.object({
+  password: z.string().min(1).max(128),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/)
+    .optional(),
+});
+export type DisableMfaInput = z.infer<typeof disableMfaSchema>;

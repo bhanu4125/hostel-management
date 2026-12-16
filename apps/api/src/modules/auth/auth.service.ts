@@ -1,12 +1,18 @@
 import { conflict, forbidden, notFound, unauthorized } from "../../common/errors.js";
 import type { AuthRepository } from "./auth.repository.js";
 import {
+  buildOtpAuthUrl,
   generateRefreshToken,
+  generateTotpSecret,
   hashPassword,
   hashRefreshToken,
   parseDurationToSeconds,
   signAccessToken,
+  signMfaChallenge,
+  totpCode,
+  verifyMfaChallenge,
   verifyPassword,
+  verifyTotp,
 } from "./auth.security.js";
 import {
   toPublicUser,
@@ -23,6 +29,9 @@ export interface AuthResult {
   user: PublicUser;
   tokens: IssuedTokens;
 }
+
+export type LoginResult =
+  AuthResult | { user: PublicUser; requiresSecondFactor: true; mfaToken: string };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,7 +74,7 @@ export class AuthService {
     return { user: toPublicUser(user), tokens };
   }
 
-  async login(input: LoginInput, context: SessionContext = {}): Promise<AuthResult> {
+  async login(input: LoginInput, context: SessionContext = {}): Promise<LoginResult> {
     const user = await this.repository.findUserByEmail(input.email);
     // Generic failure for unknown email or wrong password: no enumeration.
     if (!user || !verifyPassword(input.password, user.passwordHash)) {
@@ -74,9 +83,89 @@ export class AuthService {
     if (!user.isActive) {
       throw forbidden("This account has been deactivated");
     }
+    if (user.totpEnabled && user.totpSecret) {
+      return {
+        user: toPublicUser(user),
+        requiresSecondFactor: true,
+        mfaToken: signMfaChallenge(user.id, this.config.jwtSecret),
+      };
+    }
     await this.repository.touchLastLogin(user.id);
     const tokens = await this.issueSession(user, context);
     return { user: toPublicUser(user), tokens };
+  }
+
+  async loginWithMfa(
+    mfaToken: string,
+    code: string,
+    context: SessionContext = {},
+  ): Promise<AuthResult> {
+    let payload;
+    try {
+      payload = verifyMfaChallenge(mfaToken, this.config.jwtSecret);
+    } catch {
+      throw unauthorized("Invalid or expired MFA challenge");
+    }
+    const user = await this.repository.findUserById(payload.sub);
+    if (!user || !user.isActive || !user.totpEnabled || !user.totpSecret) {
+      throw unauthorized("Invalid or expired MFA challenge");
+    }
+    if (!verifyTotp(user.totpSecret, code)) {
+      throw unauthorized("Invalid MFA code");
+    }
+    await this.repository.touchLastLogin(user.id);
+    const tokens = await this.issueSession(user, context);
+    return { user: toPublicUser(user), tokens };
+  }
+
+  async changePassword(
+    userId: string,
+    input: { currentPassword: string; newPassword: string },
+  ): Promise<void> {
+    const user = await this.repository.findUserById(userId);
+    if (!user || !verifyPassword(input.currentPassword, user.passwordHash)) {
+      throw unauthorized("Current password is incorrect");
+    }
+    await this.repository.updatePasswordHash(userId, hashPassword(input.newPassword));
+    await this.repository.revokeAllRefreshTokens(userId);
+  }
+
+  async setupMfa(userId: string): Promise<{ secret: string; otpauthUrl: string }> {
+    const user = await this.repository.findUserById(userId);
+    if (!user) throw unauthorized("Authenticated user no longer exists");
+    if (user.totpEnabled) throw conflict("MFA is already enabled for this account");
+    const secret = generateTotpSecret();
+    await this.repository.setTotpSecret(userId, secret, false);
+    return { secret, otpauthUrl: buildOtpAuthUrl(user.email, secret) };
+  }
+
+  async enableMfa(userId: string, code: string): Promise<void> {
+    const user = await this.repository.findUserById(userId);
+    if (!user?.totpSecret) throw conflict("Start MFA setup before enabling it");
+    if (!verifyTotp(user.totpSecret, code)) {
+      throw unauthorized("Invalid MFA code");
+    }
+    await this.repository.setTotpSecret(userId, user.totpSecret, true);
+  }
+
+  async disableMfa(
+    userId: string,
+    input: { password: string; code?: string | undefined },
+  ): Promise<void> {
+    const user = await this.repository.findUserById(userId);
+    if (!user || !verifyPassword(input.password, user.passwordHash)) {
+      throw unauthorized("Current password is incorrect");
+    }
+    if (!user.totpEnabled) return;
+    if (!input.code || !user.totpSecret || !verifyTotp(user.totpSecret, input.code)) {
+      throw unauthorized("Invalid MFA code");
+    }
+    await this.repository.setTotpSecret(userId, null, false);
+  }
+
+  /** Current TOTP code for a stored secret (used by tests/diagnostics). */
+  currentTotpCode(secret: string): string {
+    return totpCode(secret);
   }
 
   async refresh(refreshToken: string, context: SessionContext = {}): Promise<AuthResult> {

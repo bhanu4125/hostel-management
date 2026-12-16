@@ -3,7 +3,16 @@ import { idParamSchema } from "@hms/shared";
 import { asyncHandler, validate } from "../../middleware/validate.js";
 import { AuthController } from "./auth.controller.js";
 import type { AuthService } from "./auth.service.js";
-import { loginSchema, logoutSchema, refreshSchema, registerSchema } from "./auth.validator.js";
+import {
+  changePasswordSchema,
+  disableMfaSchema,
+  enableMfaSchema,
+  loginMfaSchema,
+  loginSchema,
+  logoutSchema,
+  refreshSchema,
+  registerSchema,
+} from "./auth.validator.js";
 
 export interface AuthRouterOptions {
   /** Applied to the credential endpoints (register/login/refresh). */
@@ -38,6 +47,12 @@ export function createAuthRouter(
     asyncHandler(controller.login),
   );
   router.post(
+    "/login/mfa",
+    ...limiter,
+    validate({ body: loginMfaSchema }),
+    asyncHandler(controller.loginWithMfa),
+  );
+  router.post(
     "/refresh",
     ...limiter,
     validate({ body: refreshSchema }),
@@ -50,6 +65,25 @@ export function createAuthRouter(
     asyncHandler(controller.logout),
   );
   router.get("/csrf", asyncHandler(controller.getCsrfToken));
+  router.post(
+    "/change-password",
+    authenticate,
+    validate({ body: changePasswordSchema }),
+    asyncHandler(controller.changePassword),
+  );
+  router.post("/mfa/setup", authenticate, asyncHandler(controller.setupMfa));
+  router.post(
+    "/mfa/enable",
+    authenticate,
+    validate({ body: enableMfaSchema }),
+    asyncHandler(controller.enableMfa),
+  );
+  router.post(
+    "/mfa/disable",
+    authenticate,
+    validate({ body: disableMfaSchema }),
+    asyncHandler(controller.disableMfa),
+  );
   router.get("/sessions", authenticate, asyncHandler(controller.listSessions));
   router.delete(
     "/sessions/:id",
