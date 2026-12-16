@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { AuthUser } from "@/lib/api-client";
 import { tokenStore } from "@/lib/token-store";
 import { visibleNavItems, type NavItem } from "@/lib/nav";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { RoleBadge } from "./RoleBadge";
 
 export interface AppShellProps {
@@ -145,6 +146,7 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
           </button>
           <p className="font-serif font-bold md:hidden">The Hostel Office</p>
           <div className="flex items-center gap-3">
+            <NotificationBell />
             <span className="hidden text-sm text-ink-muted sm:block">{user.email}</span>
             <RoleBadge role={user.role} />
             <button
