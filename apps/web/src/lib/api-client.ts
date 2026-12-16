@@ -27,6 +27,14 @@ export interface AuthUser {
   role: Role;
 }
 
+export interface MfaChallengeSession {
+  user: AuthUser;
+  requiresSecondFactor: true;
+  mfaToken: string;
+}
+
+export type LoginResponse = AuthSession | MfaChallengeSession;
+
 export interface AuthSession {
   user: AuthUser;
   tokens: {
@@ -92,8 +100,12 @@ export class ApiClient {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 
-  login(email: string, password: string): Promise<AuthSession> {
-    return this.post<AuthSession>("/auth/login", { email, password });
+  login(email: string, password: string): Promise<LoginResponse> {
+    return this.post<LoginResponse>("/auth/login", { email, password });
+  }
+
+  verifyMfa(mfaToken: string, code: string): Promise<AuthSession> {
+    return this.post<AuthSession>("/auth/login/mfa", { mfaToken, code });
   }
 
   logout(): Promise<{ loggedOut: true }> {

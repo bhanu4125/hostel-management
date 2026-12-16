@@ -12,7 +12,16 @@ import {
 import { hashRefreshToken } from "./auth.security.js";
 import type { AuthService } from "./auth.service.js";
 import type { SessionContext } from "./auth.types.js";
-import type { LoginInput, LogoutInput, RefreshInput, RegisterInput } from "./auth.validator.js";
+import type {
+  ChangePasswordInput,
+  DisableMfaInput,
+  EnableMfaInput,
+  LoginInput,
+  LoginMfaInput,
+  LogoutInput,
+  RefreshInput,
+  RegisterInput,
+} from "./auth.validator.js";
 
 function sessionContext(req: Request): SessionContext {
   const context: SessionContext = {};
@@ -47,8 +56,47 @@ export class AuthController {
 
   login = async (req: Request, res: Response): Promise<void> => {
     const result = await this.service.login(req.body as LoginInput, sessionContext(req));
+    if ("requiresSecondFactor" in result) {
+      res.status(200).json(success(result));
+      return;
+    }
     this.setRefreshCookie(res, result.tokens.refreshToken);
     res.status(200).json(success(result));
+  };
+
+  loginWithMfa = async (req: Request, res: Response): Promise<void> => {
+    const { mfaToken, code } = req.body as LoginMfaInput;
+    const result = await this.service.loginWithMfa(mfaToken, code, sessionContext(req));
+    this.setRefreshCookie(res, result.tokens.refreshToken);
+    res.status(200).json(success(result));
+  };
+
+  changePassword = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    await this.service.changePassword(req.user.id, req.body as ChangePasswordInput);
+    res.appendHeader(
+      "set-cookie",
+      `${REFRESH_COOKIE}=; Path=${REFRESH_COOKIE_PATH}; HttpOnly; SameSite=Lax; Max-Age=0`,
+    );
+    res.status(200).json(success({ passwordChanged: true }));
+  };
+
+  setupMfa = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    res.status(200).json(success(await this.service.setupMfa(req.user.id)));
+  };
+
+  enableMfa = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    const { code } = req.body as EnableMfaInput;
+    await this.service.enableMfa(req.user.id, code);
+    res.status(200).json(success({ mfaEnabled: true }));
+  };
+
+  disableMfa = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    await this.service.disableMfa(req.user.id, req.body as DisableMfaInput);
+    res.status(200).json(success({ mfaEnabled: false }));
   };
 
   refresh = async (req: Request, res: Response): Promise<void> => {

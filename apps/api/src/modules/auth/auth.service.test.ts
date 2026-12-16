@@ -60,6 +60,7 @@ describe("AuthService.login", () => {
       password: STUDENT.password,
     });
     expect(result.user.email).toBe(STUDENT.email);
+    if (!("tokens" in result)) throw new Error("expected a token session");
     expect(result.tokens.refreshToken).toBeTruthy();
   });
 
@@ -140,6 +141,7 @@ describe("AuthService.logout", () => {
       statusCode: 401,
     });
     // The other session survives a single-token logout.
+    if (!("tokens" in secondSession)) throw new Error("expected a token session");
     const stillValid = await service.refresh(secondSession.tokens.refreshToken);
     expect(stillValid.user.id).toBe(registered.user.id);
   });

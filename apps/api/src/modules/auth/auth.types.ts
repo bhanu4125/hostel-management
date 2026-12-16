@@ -18,6 +18,8 @@ export interface UserRecord {
   role: Role;
   roleId: string;
   isActive: boolean;
+  totpSecret: string | null;
+  totpEnabled: boolean;
 }
 
 /** Public projection returned to clients — never includes the password hash. */

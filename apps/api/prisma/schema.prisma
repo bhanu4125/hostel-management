@@ -189,6 +189,8 @@ model User {
   role         Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
+  totpSecret   String?
+  totpEnabled  Boolean   @default(false)
 
   allocationsAsStudent Allocation[]
   waitlistEntries      WaitlistEntry[]

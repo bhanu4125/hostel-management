@@ -43,6 +43,8 @@ export class InMemoryUsersRepository implements UsersRepository {
       role: input.role,
       roleId: `in-memory-role-${input.role.toLowerCase()}`,
       isActive: true,
+      totpSecret: null,
+      totpEnabled: false,
     };
     this.users.set(user.id, user);
     return { ...user };
@@ -114,6 +116,8 @@ function toUserRecord(user: {
   phone: string | null;
   roleId: string;
   isActive: boolean;
+  totpSecret: string | null;
+  totpEnabled: boolean;
   role: { name: Role };
 }): UserRecord {
   return {
@@ -125,6 +129,8 @@ function toUserRecord(user: {
     role: user.role.name,
     roleId: user.roleId,
     isActive: user.isActive,
+    totpSecret: user.totpSecret,
+    totpEnabled: user.totpEnabled,
   };
 }
 

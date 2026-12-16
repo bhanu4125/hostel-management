@@ -60,6 +60,7 @@ async function adminToken(authService: AuthService): Promise<string> {
     email: "admin@example.com",
     password: PASSWORD,
   });
+  if (!("tokens" in result)) throw new Error("expected a token session");
   return result.tokens.accessToken;
 }
 

@@ -31,6 +31,8 @@ export interface AuthRepository {
   revokeAllRefreshTokens(userId: string): Promise<void>;
   listActiveRefreshTokens(userId: string): Promise<RefreshTokenRecord[]>;
   revokeRefreshTokenForUser(id: string, userId: string): Promise<boolean>;
+  updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
+  setTotpSecret(userId: string, secret: string | null, enabled: boolean): Promise<void>;
   touchLastLogin(userId: string): Promise<void>;
 }
 
@@ -76,6 +78,8 @@ export class InMemoryAuthRepository implements AuthRepository {
       role: input.role,
       roleId: IN_MEMORY_ROLE_IDS[input.role],
       isActive: true,
+      totpSecret: null,
+      totpEnabled: false,
     };
     this.users.set(user.id, user);
     return { ...user };
@@ -142,6 +146,19 @@ export class InMemoryAuthRepository implements AuthRepository {
     return true;
   }
 
+  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) user.passwordHash = passwordHash;
+  }
+
+  async setTotpSecret(userId: string, secret: string | null, enabled: boolean): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) {
+      user.totpSecret = secret;
+      user.totpEnabled = enabled;
+    }
+  }
+
   async touchLastLogin(_userId: string): Promise<void> {
     // The in-memory adapter does not model lastLoginAt; the field is
     // maintained by the Prisma adapter.
@@ -156,6 +173,8 @@ function toUserRecord(user: {
   phone: string | null;
   roleId: string;
   isActive: boolean;
+  totpSecret: string | null;
+  totpEnabled: boolean;
   role: { name: Role };
 }): UserRecord {
   return {
@@ -167,6 +186,8 @@ function toUserRecord(user: {
     role: user.role.name,
     roleId: user.roleId,
     isActive: user.isActive,
+    totpSecret: user.totpSecret,
+    totpEnabled: user.totpEnabled,
   };
 }
 
@@ -267,6 +288,17 @@ export class PrismaAuthRepository implements AuthRepository {
       data: { revokedAt: new Date() },
     });
     return result.count > 0;
+  }
+
+  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  }
+
+  async setTotpSecret(userId: string, secret: string | null, enabled: boolean): Promise<void> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpSecret: secret, totpEnabled: enabled },
+    });
   }
 
   async touchLastLogin(userId: string): Promise<void> {

@@ -24,6 +24,8 @@ export interface LoginFormProps {
 
 export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
   const {
     register,
     handleSubmit,
@@ -39,6 +41,10 @@ export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
       const session = onLogin
         ? await onLogin(input)
         : await apiClient.login(input.email, input.password);
+      if ("requiresSecondFactor" in session) {
+        setMfaToken(session.mfaToken);
+        return;
+      }
       if (!onLogin) {
         // Refresh token lives in the httpOnly cookie; keep only access client-side.
         tokenStore.setAccessToken(session.tokens.accessToken);
@@ -51,6 +57,58 @@ export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
           : "Could not sign in. Check your connection and try again.",
       );
     }
+  }
+
+  async function submitMfa(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!mfaToken) return;
+    setServerError(null);
+    try {
+      const session = await apiClient.verifyMfa(mfaToken, mfaCode.trim());
+      tokenStore.setAccessToken(session.tokens.accessToken);
+      onSuccess?.(session);
+    } catch (error) {
+      setServerError(
+        error instanceof ApiClientError ? error.message : "Invalid MFA code — try again.",
+      );
+    }
+  }
+
+  if (mfaToken) {
+    return (
+      <form onSubmit={submitMfa} className="flex flex-col gap-4">
+        <p className="text-sm text-ink-muted">
+          Two-factor authentication is enabled on your account. Enter the 6-digit code from your
+          authenticator app to finish signing in.
+        </p>
+        <Input
+          label="MFA code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={mfaCode}
+          onChange={(e) => setMfaCode(e.target.value)}
+          placeholder="123456"
+        />
+        {serverError ? (
+          <p
+            role="alert"
+            className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger"
+          >
+            {serverError}
+          </p>
+        ) : null}
+        <Button type="submit" size="lg" className="w-full">
+          Verify and sign in
+        </Button>
+        <button
+          type="button"
+          className="text-sm font-medium text-accent hover:text-accent-strong"
+          onClick={() => setMfaToken(null)}
+        >
+          Back to password sign-in
+        </button>
+      </form>
+    );
   }
 
   return (
