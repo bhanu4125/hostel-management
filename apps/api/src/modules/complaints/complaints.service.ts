@@ -6,6 +6,13 @@ import type { BlocksRepository } from "../blocks/blocks.repository.js";
 import type { RoomsRepository } from "../rooms/rooms.repository.js";
 import type { ComplaintsRepository } from "./complaints.repository.js";
 import { computeSlaDeadline, evaluateSla, isActivelyBreached } from "./complaints.sla.js";
+import {
+  assertCanAssign,
+  assertCanClose,
+  assertCanReopen,
+  assertCanResolve,
+  assertCanStart,
+} from "./complaints.transitions.js";
 import type {
   Actor,
   ComplaintRecord,
@@ -131,6 +138,121 @@ export class ComplaintsService {
     if (!deleted) throw notFound("Complaint");
     await this.recordAudit(actor.id, "DELETE", complaint, { studentId: complaint.studentId });
     return complaint;
+  }
+
+  /** Assign (or reassign) a technician: OPEN/ASSIGNED → ASSIGNED. */
+  async assignComplaint(actor: Actor, id: string, assignedToId: string): Promise<ComplaintView> {
+    const complaint = await this.requireComplaint(id);
+    assertCanAssign(complaint);
+    const assignee = await this.students.findUserById(assignedToId);
+    if (!assignee) throw notFound("Technician");
+    if (!assignee.isActive) throw conflict("Technician account is inactive");
+    if (!["CARETAKER", "WARDEN", "ADMIN"].includes(assignee.role)) {
+      throw validationError(
+        "Complaints can only be assigned to caretaker, warden or admin accounts",
+      );
+    }
+    const updated = await this.repository.update(id, {
+      status: "ASSIGNED",
+      assignedToId,
+    });
+    if (!updated) throw notFound("Complaint");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: complaint.studentId,
+      fromStatus: complaint.status,
+      toStatus: "ASSIGNED",
+      assignedToId,
+    });
+    return this.toView(updated);
+  }
+
+  /** Technician begins work: ASSIGNED → IN_PROGRESS (assignee or warden/admin). */
+  async startWork(actor: Actor, id: string): Promise<ComplaintView> {
+    const complaint = await this.requireComplaint(id);
+    this.assertTechnicianActor(actor, complaint);
+    assertCanStart(complaint);
+    const updated = await this.repository.update(id, { status: "IN_PROGRESS" });
+    if (!updated) throw notFound("Complaint");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: complaint.studentId,
+      fromStatus: complaint.status,
+      toStatus: "IN_PROGRESS",
+    });
+    return this.toView(updated);
+  }
+
+  /** Technician resolves with mandatory notes: IN_PROGRESS → RESOLVED. */
+  async resolveComplaint(
+    actor: Actor,
+    id: string,
+    resolutionNotes: string,
+  ): Promise<ComplaintView> {
+    const notes = resolutionNotes?.trim();
+    if (!notes) throw validationError("Resolution notes are required");
+    const complaint = await this.requireComplaint(id);
+    this.assertTechnicianActor(actor, complaint);
+    assertCanResolve(complaint);
+    const updated = await this.repository.update(id, {
+      status: "RESOLVED",
+      resolutionNotes: notes,
+      resolvedAt: this.now(),
+    });
+    if (!updated) throw notFound("Complaint");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: complaint.studentId,
+      fromStatus: complaint.status,
+      toStatus: "RESOLVED",
+    });
+    return this.toView(updated);
+  }
+
+  /** Rework: RESOLVED → IN_PROGRESS by the assignee or staff. */
+  async reopenComplaint(actor: Actor, id: string): Promise<ComplaintView> {
+    const complaint = await this.requireComplaint(id);
+    this.assertTechnicianActor(actor, complaint);
+    assertCanReopen(complaint);
+    const updated = await this.repository.update(id, {
+      status: "IN_PROGRESS",
+      resolvedAt: null,
+    });
+    if (!updated) throw notFound("Complaint");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: complaint.studentId,
+      fromStatus: complaint.status,
+      toStatus: "IN_PROGRESS",
+      reopened: true,
+    });
+    return this.toView(updated);
+  }
+
+  /** Student (or staff) accepts the fix: RESOLVED → CLOSED. */
+  async closeComplaint(actor: Actor, id: string): Promise<ComplaintView> {
+    const complaint = await this.requireComplaint(id);
+    const isOwner = complaint.studentId === actor.id;
+    const isStaff = actor.role === "WARDEN" || actor.role === "ADMIN";
+    if (!isOwner && !isStaff) {
+      throw forbidden("Only the complainant or a warden/admin can close this complaint");
+    }
+    assertCanClose(complaint);
+    const updated = await this.repository.update(id, {
+      status: "CLOSED",
+      closedAt: this.now(),
+    });
+    if (!updated) throw notFound("Complaint");
+    await this.recordAudit(actor.id, "STATUS_CHANGE", updated, {
+      studentId: complaint.studentId,
+      fromStatus: complaint.status,
+      toStatus: "CLOSED",
+    });
+    return this.toView(updated);
+  }
+
+  private assertTechnicianActor(actor: Actor, complaint: ComplaintRecord): void {
+    const isAssignee = complaint.assignedToId !== null && complaint.assignedToId === actor.id;
+    const isStaff = actor.role === "WARDEN" || actor.role === "ADMIN";
+    if (!isAssignee && !isStaff) {
+      throw forbidden("Only the assigned technician or a warden/admin can do this");
+    }
   }
 
   /** Validates room/block links and derives the block from the room when omitted. */

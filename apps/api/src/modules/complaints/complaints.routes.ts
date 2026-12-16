@@ -5,8 +5,10 @@ import { asyncHandler, validate } from "../../middleware/validate.js";
 import { ComplaintsController } from "./complaints.controller.js";
 import type { ComplaintsService } from "./complaints.service.js";
 import {
+  assignComplaintSchema,
   createComplaintSchema,
   listComplaintsQuerySchema,
+  resolveComplaintSchema,
   updateComplaintSchema,
 } from "./complaints.validator.js";
 
@@ -55,6 +57,41 @@ export function createComplaintsRouter(
     requirePermission("complaints:update"),
     validate({ params: idParamSchema, body: updateComplaintSchema }),
     asyncHandler(controller.updateComplaint),
+  );
+  router.post(
+    "/:id/assign",
+    authenticate,
+    requirePermission("complaints:assign"),
+    validate({ params: idParamSchema, body: assignComplaintSchema }),
+    asyncHandler(controller.assignComplaint),
+  );
+  router.post(
+    "/:id/start",
+    authenticate,
+    requirePermission("complaints:update"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.startWork),
+  );
+  router.post(
+    "/:id/resolve",
+    authenticate,
+    requirePermission("complaints:update"),
+    validate({ params: idParamSchema, body: resolveComplaintSchema }),
+    asyncHandler(controller.resolveComplaint),
+  );
+  router.post(
+    "/:id/reopen",
+    authenticate,
+    requirePermission("complaints:update"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.reopenComplaint),
+  );
+  router.post(
+    "/:id/close",
+    authenticate,
+    requirePermission("complaints:update"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.closeComplaint),
   );
   router.delete(
     "/:id",

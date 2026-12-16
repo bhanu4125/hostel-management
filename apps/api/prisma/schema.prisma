@@ -451,6 +451,7 @@ model Complaint {
   assignedTo      User?             @relation("ComplaintAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   resolutionNotes String?
   resolvedAt      DateTime?
+  closedAt        DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 

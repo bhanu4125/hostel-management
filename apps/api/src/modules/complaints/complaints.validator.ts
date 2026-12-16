@@ -44,6 +44,16 @@ export const updateComplaintSchema = z
   .refine((value) => Object.keys(value).length > 0, { message: "At least one field is required" });
 export type UpdateComplaintInput = z.infer<typeof updateComplaintSchema>;
 
+export const assignComplaintSchema = z.object({
+  assignedToId: idSchema,
+});
+export type AssignComplaintInput = z.infer<typeof assignComplaintSchema>;
+
+export const resolveComplaintSchema = z.object({
+  resolutionNotes: z.string().trim().min(3, "Resolution notes are required").max(2000),
+});
+export type ResolveComplaintInput = z.infer<typeof resolveComplaintSchema>;
+
 export const listComplaintsQuerySchema = paginationQuerySchema.extend({
   studentId: idSchema.optional(),
   roomId: idSchema.optional(),
