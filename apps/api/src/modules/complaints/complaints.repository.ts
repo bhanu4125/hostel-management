@@ -152,6 +152,7 @@ export class PrismaComplaintsRepository implements ComplaintsRepository {
     if (patch.status !== undefined) data.status = patch.status;
     if (patch.priority !== undefined) data.priority = patch.priority;
     if (patch.assignedToId !== undefined) data.assignedToId = patch.assignedToId;
+    if (patch.slaDueAt !== undefined) data.slaDueAt = patch.slaDueAt;
     if (patch.resolutionNotes !== undefined) data.resolutionNotes = patch.resolutionNotes;
     if (patch.resolvedAt !== undefined) data.resolvedAt = patch.resolvedAt;
     const row = await this.prisma.complaint.update({ where: { id }, data });

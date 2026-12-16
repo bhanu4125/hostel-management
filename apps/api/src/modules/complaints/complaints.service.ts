@@ -5,6 +5,7 @@ import type { AuditService } from "../audit/audit.service.js";
 import type { BlocksRepository } from "../blocks/blocks.repository.js";
 import type { RoomsRepository } from "../rooms/rooms.repository.js";
 import type { ComplaintsRepository } from "./complaints.repository.js";
+import { computeSlaDeadline, evaluateSla, isActivelyBreached } from "./complaints.sla.js";
 import type {
   Actor,
   ComplaintRecord,
@@ -41,7 +42,11 @@ export class ComplaintsService {
     if (!student.isActive) throw conflict("Student account is inactive");
 
     const resolved = await this.resolveRoomBlock(input.roomId, input.blockId);
-    const complaint = await this.repository.create({ ...input, ...resolved });
+    const complaint = await this.repository.create({
+      ...input,
+      ...resolved,
+      slaDueAt: computeSlaDeadline(this.now(), input.priority),
+    });
     await this.recordAudit(actor.id, "CREATE", complaint, {
       studentId: input.studentId,
       category: input.category,
@@ -102,6 +107,9 @@ export class ComplaintsService {
     const resolved = await this.resolveRoomBlock(roomId, blockId);
 
     const updated = await this.repository.update(id, {
+      ...(input.priority !== undefined
+        ? { slaDueAt: computeSlaDeadline(complaint.createdAt, input.priority) }
+        : {}),
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.priority !== undefined ? { priority: input.priority } : {}),
@@ -156,13 +164,33 @@ export class ComplaintsService {
     return complaint;
   }
 
+  /**
+   * Active SLA breaches (unresolved and past deadline), most severe first.
+   * Students only see breaches on their own tickets.
+   */
+  async getBreaches(actor: Actor): Promise<ComplaintView[]> {
+    const now = this.now();
+    const statuses = ["OPEN", "ASSIGNED", "IN_PROGRESS"] as const;
+    const scans = await Promise.all(
+      statuses.map((status) => this.repository.list({ page: 1, limit: 10_000, status })),
+    );
+    return scans
+      .flatMap((s) => s.complaints)
+      .filter(
+        (c) => (actor.role !== "STUDENT" || c.studentId === actor.id) && isActivelyBreached(c, now),
+      )
+      .map((c) => this.toView(c))
+      .sort((a, b) => b.escalationLevel - a.escalationLevel || b.overdueMinutes - a.overdueMinutes);
+  }
+
   protected toView(complaint: ComplaintRecord): ComplaintView {
+    const evaluation = evaluateSla(complaint, this.now());
     return {
       ...complaint,
-      slaDueAt: complaint.slaDueAt,
-      isBreached: false,
-      overdueMinutes: 0,
-      escalationLevel: 0,
+      slaDueAt: evaluation.slaDueAt,
+      isBreached: evaluation.isBreached,
+      overdueMinutes: evaluation.overdueMinutes,
+      escalationLevel: evaluation.escalationLevel,
     };
   }
 
