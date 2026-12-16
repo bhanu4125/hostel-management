@@ -3,6 +3,44 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 3B — Maintenance & SLA (2026-12-16)
+
+### Prompt
+
+> Execute Phase 3B as separate sequential PRs: (1) categorized complaint
+> CRUD linked to room/block, (2) priority SLA engine (4h Urgent / 24h
+> Standard / 72h Low) + breach escalation, (3) technician assignment &
+> Open → Assigned → In Progress → Resolved → Closed state machine,
+> (4) student web tracker with SLA badges, (5) maintenance portal +
+> warden breach overview, (6) integration tests.
+
+### Execution notes & decisions
+
+- **One `complaints` module, layered PRs:** core CRUD (#43) → SLA policy
+  (#44) → workflow transitions (#45), mirroring the gate-pass layering.
+  Categories added `FURNITURE`/`HOUSEKEEPING` (Wi-Fi reuses `INTERNET`);
+  `ASSIGNED` status arrived with the core migration.
+- **SLA windows:** URGENT 4h, HIGH 12h, MEDIUM 24h (Standard), LOW 72h.
+  Deadlines are stamped at creation, recomputed from `createdAt` on
+  priority change, and evaluated pure-function style at read time —
+  escalation L1 (overdue) → L2 (>half window) → L3 (>full window).
+  Resolved-late tickets count as historically breached but never appear
+  in active breaches.
+- **Block derivation:** a room-linked ticket inherits its block from
+  room → floor → block; an explicit mismatched `blockId` is a 422.
+- **State machine first, actor check second is deliberate:** transition
+  guards (409) and technician-actor guards (403) compose; the integration
+  suite documents that resolving unassigned tickets yields 403.
+- **Web mirrors API views:** SLA countdown/breach badges derive from the
+  server-computed `isBreached`/`overdueMinutes` fields.
+
+### Verification at end of Phase 3B
+
+- PRs #43–#48 merged sequentially, each green on lint/typecheck/vitest
+  (plus `next build` on web PRs).
+- New tests: complaints core 7, SLA 6, workflow 6, web student 6,
+  web maintenance 5, complaints integration 5.
+
 ## Phase 3A — Mess & dining (2026-12-15)
 
 ### Prompt
