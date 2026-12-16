@@ -7,11 +7,13 @@ export interface TokenStore {
   getAccessToken(): string | null;
   getRefreshToken(): string | null;
   setTokens(tokens: TokenPair): void;
+  /** Cookie-mode sessions keep only the access token client-side. */
+  setAccessToken(accessToken: string): void;
   clearTokens(): void;
 }
 
 export class MemoryTokenStore implements TokenStore {
-  private tokens: TokenPair | null = null;
+  private tokens: { accessToken: string; refreshToken: string | null } | null = null;
 
   getAccessToken(): string | null {
     return this.tokens?.accessToken ?? null;
@@ -23,6 +25,10 @@ export class MemoryTokenStore implements TokenStore {
 
   setTokens(tokens: TokenPair): void {
     this.tokens = tokens;
+  }
+
+  setAccessToken(accessToken: string): void {
+    this.tokens = { accessToken, refreshToken: this.tokens?.refreshToken ?? null };
   }
 
   clearTokens(): void {
@@ -47,6 +53,10 @@ export class LocalStorageTokenStore implements TokenStore {
     const storage = this.storage();
     storage?.setItem(ACCESS_KEY, tokens.accessToken);
     storage?.setItem(REFRESH_KEY, tokens.refreshToken);
+  }
+
+  setAccessToken(accessToken: string): void {
+    this.storage()?.setItem(ACCESS_KEY, accessToken);
   }
 
   clearTokens(): void {

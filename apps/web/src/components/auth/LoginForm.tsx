@@ -40,10 +40,8 @@ export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
         ? await onLogin(input)
         : await apiClient.login(input.email, input.password);
       if (!onLogin) {
-        tokenStore.setTokens({
-          accessToken: session.tokens.accessToken,
-          refreshToken: session.tokens.refreshToken,
-        });
+        // Refresh token lives in the httpOnly cookie; keep only access client-side.
+        tokenStore.setAccessToken(session.tokens.accessToken);
       }
       onSuccess?.(session);
     } catch (error) {

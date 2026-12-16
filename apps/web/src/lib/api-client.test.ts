@@ -84,10 +84,12 @@ describe("ApiClient", () => {
     const store = new MemoryTokenStore();
     store.setTokens({ accessToken: "stale", refreshToken: "ref-old" });
     const calls: string[] = [];
-    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+    const refreshInits: RequestInit[] = [];
+    const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push(url);
       if (url.endsWith("/auth/refresh")) {
+        if (init) refreshInits.push(init);
         return jsonResponse(success(SESSION));
       }
       if (calls.filter((call) => call.endsWith("/me")).length === 1) {
@@ -103,7 +105,10 @@ describe("ApiClient", () => {
     const me = await client.get<{ email: string }>("/auth/me");
     expect(me.email).toBe("asha@example.com");
     expect(store.getAccessToken()).toBe("new-access");
-    expect(store.getRefreshToken()).toBe("new-refresh");
+    // Cookie mode: the rotated refresh token from the response is NOT persisted.
+    expect(store.getRefreshToken()).toBe("ref-old");
+    expect(refreshInits[0]?.credentials).toBe("include");
+    expect(JSON.parse(String(refreshInits[0]?.body))).toEqual({});
     expect(calls).toEqual([`${BASE}/auth/me`, `${BASE}/auth/refresh`, `${BASE}/auth/me`]);
   });
 
