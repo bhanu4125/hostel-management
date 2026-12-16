@@ -31,6 +31,9 @@ import { CurfewService } from "./modules/gatepasses/gatepasses.curfew-service.js
 import { PrismaMealFeedbackRepository } from "./modules/mess-feedback/mess-feedback.repository.js";
 import { createMealFeedbackRouter } from "./modules/mess-feedback/mess-feedback.routes.js";
 import { MealFeedbackService } from "./modules/mess-feedback/mess-feedback.service.js";
+import { PrismaNoticesRepository } from "./modules/notices/notices.repository.js";
+import { createNoticesRouter } from "./modules/notices/notices.routes.js";
+import { NoticesService } from "./modules/notices/notices.service.js";
 import { PrismaNightRollcallRepository } from "./modules/night-rollcall/night-rollcall.repository.js";
 import { createNightRollcallRouter } from "./modules/night-rollcall/night-rollcall.routes.js";
 import { NightRollcallService } from "./modules/night-rollcall/night-rollcall.service.js";
@@ -108,6 +111,13 @@ const allocationsService = new AllocationsService(
 const cacheStore = createKeyValueStore(env.REDIS_URL);
 const cacheService = new CacheService(cacheStore);
 const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
+const noticesService = new NoticesService(
+  new PrismaNoticesRepository(prisma),
+  blocksRepository,
+  allocationsRepository,
+  roomsRepository,
+  auditService,
+);
 const nightRollcallService = new NightRollcallService(
   new PrismaNightRollcallRepository(prisma),
   allocationsRepository,
@@ -225,6 +235,7 @@ const app = createApp({
     nightRollcallService,
     authenticate(env.JWT_SECRET, repository),
   ),
+  noticesRouter: createNoticesRouter(noticesService, authenticate(env.JWT_SECRET, repository)),
 });
 
 const server = app.listen(env.API_PORT, () => {
