@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { success } from "@hms/shared";
-import { unauthorized } from "../../common/errors.js";
+import { unauthorized, validationError } from "../../common/errors.js";
 import type { ComplaintsService } from "./complaints.service.js";
 import type { Actor } from "./complaints.types.js";
 import type {
@@ -109,6 +109,36 @@ export class ComplaintsController {
     res
       .status(200)
       .json(success(await this.service.closeComplaint(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  addAttachment = async (req: Request, res: Response): Promise<void> => {
+    const file = (
+      req as Request & {
+        file?: { originalname: string; mimetype: string; buffer: Buffer };
+      }
+    ).file;
+    if (!file) throw validationError('A file upload named "file" is required');
+    const stored = await this.service.addAttachment(this.actor(req), req.params["id"] ?? "", {
+      filename: file.originalname,
+      mimeType: file.mimetype,
+      buffer: file.buffer,
+    });
+    res.status(201).json(success(stored));
+  };
+
+  listAttachments = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.listAttachments(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  removeAttachment = async (req: Request, res: Response): Promise<void> => {
+    await this.service.removeAttachment(
+      this.actor(req),
+      req.params["id"] ?? "",
+      req.params["fileId"] ?? "",
+    );
+    res.status(200).json(success({ deleted: true }));
   };
 
   deleteComplaint = async (req: Request, res: Response): Promise<void> => {

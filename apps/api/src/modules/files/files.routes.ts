@@ -25,7 +25,7 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-function uploadSingleFile(req: Request, res: Response, next: NextFunction): void {
+export function uploadSingleFile(req: Request, res: Response, next: NextFunction): void {
   upload.single("file")(req, res, (error: unknown) => {
     if (error) {
       next(

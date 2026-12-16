@@ -179,6 +179,7 @@ const complaintsService = new ComplaintsService(
   auditService,
   undefined,
   (input) => notificationsService.notify(input).catch(() => undefined),
+  filesService,
 );
 const messMenusService = new MessMenusService(new PrismaMessMenusRepository(prisma), auditService);
 const messHeadcountService = new MessHeadcountService(new PrismaMessHeadcountRepository(prisma));

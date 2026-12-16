@@ -49,6 +49,12 @@ export const assignComplaintSchema = z.object({
 });
 export type AssignComplaintInput = z.infer<typeof assignComplaintSchema>;
 
+export const attachmentParamsSchema = z.object({
+  id: idSchema,
+  fileId: idSchema,
+});
+export type AttachmentParams = z.infer<typeof attachmentParamsSchema>;
+
 export const resolveComplaintSchema = z.object({
   resolutionNotes: z.string().trim().min(3, "Resolution notes are required").max(2000),
 });
