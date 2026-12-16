@@ -161,10 +161,16 @@ export class ApiClient {
     return unwrapSuccess<T>(payload);
   }
 
+  /** Multipart upload (files/avatars/gallery); the browser sets the boundary. */
+  upload<T>(path: string, formData: FormData): Promise<T> {
+    return this.request<T>(path, { method: "POST", body: formData });
+  }
+
   private buildInit(options: RequestOptions): RequestInit {
     const { body, headers, ...rest } = options;
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
     const finalHeaders = new Headers(headers);
-    if (body !== undefined && !finalHeaders.has("content-type")) {
+    if (body !== undefined && !isFormData && !finalHeaders.has("content-type")) {
       finalHeaders.set("content-type", "application/json");
     }
     const accessToken = this.tokens.getAccessToken();
@@ -178,7 +184,7 @@ export class ApiClient {
       credentials: "include",
       ...rest,
       headers: finalHeaders,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: isFormData ? body : JSON.stringify(body) } : {}),
     };
   }
 

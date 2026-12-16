@@ -97,7 +97,11 @@ export class FilesService {
     if (fileId) await this.delete(actor, fileId).catch(() => undefined);
   }
 
+  /** The hostel photo wall is curated: only wardens/admins add gallery photos. */
   async upload(actor: Actor, input: UploadInput): Promise<FileView> {
+    if (input.entityType === "Gallery" && actor.role !== "WARDEN" && actor.role !== "ADMIN") {
+      throw forbidden("Only wardens and admins can add photos to the hostel gallery");
+    }
     const extension = ALLOWED_MIME_TYPES[input.mimeType];
     if (!extension) {
       throw new AppError(
@@ -153,6 +157,18 @@ export class FilesService {
     return paginate(files, { page, limit, total });
   }
 
+  /**
+   * Gallery photos (entityType "Gallery"), newest first, images only.
+   * Visible to every authenticated user; uploads are curator-restricted.
+   */
+  async listGallery(_actor: Actor, page: number, limit: number) {
+    const files = (await this.repository.listByEntityType("Gallery")).filter((f) =>
+      f.mimeType.startsWith("image/"),
+    );
+    const start = (page - 1) * limit;
+    return paginate(files.slice(start, start + limit), { page, limit, total: files.length });
+  }
+
   async listByEntity(actor: Actor, entityType: string, entityId: string): Promise<FileView[]> {
     const files = await this.repository.listByEntity(entityType, entityId);
     if (STAFF_ROLES.has(actor.role)) return files;
@@ -180,7 +196,11 @@ export class FilesService {
   private async requireVisible(actor: Actor, id: string): Promise<StoredFileRecord> {
     const file = await this.repository.findById(id);
     if (!file) throw notFound("File");
-    if (file.ownerId !== actor.id && !STAFF_ROLES.has(actor.role)) {
+    if (
+      file.ownerId !== actor.id &&
+      !STAFF_ROLES.has(actor.role) &&
+      file.entityType !== "Gallery"
+    ) {
       throw notFound("File");
     }
     return file;

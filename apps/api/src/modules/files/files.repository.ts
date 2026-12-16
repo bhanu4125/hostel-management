@@ -12,6 +12,7 @@ export interface FilesRepository {
     limit: number,
   ): Promise<{ files: StoredFileRecord[]; total: number }>;
   listByEntity(entityType: string, entityId: string): Promise<StoredFileRecord[]>;
+  listByEntityType(entityType: string): Promise<StoredFileRecord[]>;
   delete(id: string): Promise<boolean>;
 }
 
@@ -52,6 +53,13 @@ export class InMemoryFilesRepository implements FilesRepository {
       .map((f) => ({ ...f }));
   }
 
+  async listByEntityType(entityType: string): Promise<StoredFileRecord[]> {
+    return [...this.files.values()]
+      .filter((f) => f.entityType === entityType)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((f) => ({ ...f }));
+  }
+
   async delete(id: string): Promise<boolean> {
     return this.files.delete(id);
   }
@@ -89,6 +97,13 @@ export class PrismaFilesRepository implements FilesRepository {
     return this.prisma.storedFile.findMany({
       where: { entityType, entityId },
       orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async listByEntityType(entityType: string): Promise<StoredFileRecord[]> {
+    return this.prisma.storedFile.findMany({
+      where: { entityType },
+      orderBy: { createdAt: "desc" },
     });
   }
 
