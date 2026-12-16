@@ -3,7 +3,20 @@ import { paginate } from "@hms/shared";
 import { AppError, badRequest, notFound } from "../../common/errors.js";
 import type { FileStorage } from "./files.storage.js";
 import type { FilesRepository } from "./files.repository.js";
-import type { Actor, FileView, StoredFileRecord, UploadInput } from "./files.types.js";
+import type {
+  Actor,
+  AvatarLinker,
+  FileView,
+  StoredFileRecord,
+  UploadInput,
+} from "./files.types.js";
+
+/** Avatars must be raster profile images — no PDFs, no animated GIF surprises. */
+export const AVATAR_MIME_TYPES: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
 
 /** Content types accepted for avatars, complaint attachments and gallery photos. */
 export const ALLOWED_MIME_TYPES: Record<string, string> = {
@@ -34,8 +47,54 @@ export class FilesService {
     private readonly repository: FilesRepository,
     private readonly storage: FileStorage,
     options: FilesServiceOptions = {},
+    private readonly avatarLinker?: AvatarLinker,
   ) {
     this.maxSizeBytes = options.maxSizeBytes ?? DEFAULT_MAX_FILE_SIZE_BYTES;
+  }
+
+  /**
+   * Set the caller's own avatar: validates a raster image, links it to the
+   * user, and removes the previous avatar file so storage does not leak.
+   */
+  async setAvatar(actor: Actor, input: UploadInput): Promise<FileView> {
+    if (!AVATAR_MIME_TYPES[input.mimeType]) {
+      throw new AppError(
+        415,
+        "UNSUPPORTED_MEDIA_TYPE",
+        `Avatar must be a JPEG, PNG or WebP image, got "${input.mimeType}"`,
+      );
+    }
+    const stored = await this.upload(actor, {
+      ...input,
+      entityType: "UserAvatar",
+      entityId: actor.id,
+    });
+    if (this.avatarLinker) {
+      const previousId = await this.avatarLinker.getAvatarFileId(actor.id);
+      await this.avatarLinker.setAvatarFileId(actor.id, stored.id);
+      if (previousId && previousId !== stored.id) {
+        await this.delete(actor, previousId).catch(() => undefined);
+      }
+    }
+    return stored;
+  }
+
+  /** Any authenticated user may view another user's avatar (directory photos). */
+  async downloadAvatar(userId: string): Promise<{ file: StoredFileRecord; buffer: Buffer }> {
+    const fileId = this.avatarLinker ? await this.avatarLinker.getAvatarFileId(userId) : null;
+    if (!fileId) throw notFound("Avatar");
+    const file = await this.repository.findById(fileId);
+    if (!file) throw notFound("Avatar");
+    const buffer = await this.storage.get(file.storageKey);
+    if (!buffer) throw notFound("Avatar");
+    return { file, buffer };
+  }
+
+  async removeAvatar(actor: Actor): Promise<void> {
+    if (!this.avatarLinker) return;
+    const fileId = await this.avatarLinker.getAvatarFileId(actor.id);
+    await this.avatarLinker.setAvatarFileId(actor.id, null);
+    if (fileId) await this.delete(actor, fileId).catch(() => undefined);
   }
 
   async upload(actor: Actor, input: UploadInput): Promise<FileView> {

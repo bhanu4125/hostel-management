@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { idSchema } from "@hms/shared";
+
+export const userIdParamSchema = z.object({ userId: idSchema });
+export type UserIdParam = z.infer<typeof userIdParamSchema>;
 
 export const uploadFileBodySchema = z.object({
   entityType: z.string().trim().min(1).max(64).optional(),

@@ -25,6 +25,7 @@ export interface AuthUser {
   fullName: string;
   phone: string | null;
   role: Role;
+  avatarFileId?: string | null;
 }
 
 export interface MfaChallengeSession {

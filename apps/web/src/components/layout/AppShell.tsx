@@ -7,6 +7,7 @@ import type { AuthUser } from "@/lib/api-client";
 import { tokenStore } from "@/lib/token-store";
 import { visibleNavItems, type NavItem } from "@/lib/nav";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { Avatar } from "@/components/users/Avatar";
 import { RoleBadge } from "./RoleBadge";
 
 export interface AppShellProps {
@@ -147,6 +148,12 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
           <p className="font-serif font-bold md:hidden">The Hostel Office</p>
           <div className="flex items-center gap-3">
             <NotificationBell />
+            <Avatar
+              userId={user.id}
+              fullName={user.fullName}
+              avatarFileId={user.avatarFileId}
+              size="sm"
+            />
             <span className="hidden text-sm text-ink-muted sm:block">{user.email}</span>
             <RoleBadge role={user.role} />
             <button

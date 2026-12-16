@@ -191,6 +191,8 @@ model User {
   lastLoginAt  DateTime?
   totpSecret   String?
   totpEnabled  Boolean   @default(false)
+  avatarFileId String?   @unique @db.Uuid
+  avatarFile   StoredFile? @relation("UserAvatar", fields: [avatarFileId], references: [id], onDelete: SetNull)
 
   allocationsAsStudent Allocation[]
   waitlistEntries      WaitlistEntry[]
@@ -628,6 +630,7 @@ model StoredFile {
   storageKey String   @unique
   entityType String?
   entityId   String?
+  avatarOf   User?    @relation("UserAvatar")
   createdAt  DateTime @default(now())
 
   @@index([ownerId, createdAt])

@@ -22,6 +22,8 @@ export interface UsersRepository {
   updateUser(id: string, patch: UpdateUserInput): Promise<UserRecord | null>;
   updateUserRole(id: string, role: Role): Promise<UserRecord | null>;
   countActiveAdmins(excludingUserId?: string): Promise<number>;
+  getAvatarFileId(userId: string): Promise<string | null>;
+  setAvatarFileId(userId: string, fileId: string | null): Promise<void>;
 }
 
 function matchesSearch(user: UserRecord, search: string): boolean {
@@ -45,6 +47,7 @@ export class InMemoryUsersRepository implements UsersRepository {
       isActive: true,
       totpSecret: null,
       totpEnabled: false,
+      avatarFileId: null,
     };
     this.users.set(user.id, user);
     return { ...user };
@@ -106,6 +109,15 @@ export class InMemoryUsersRepository implements UsersRepository {
       (user) => user.role === "ADMIN" && user.isActive && user.id !== excludingUserId,
     ).length;
   }
+
+  async getAvatarFileId(userId: string): Promise<string | null> {
+    return this.users.get(userId)?.avatarFileId ?? null;
+  }
+
+  async setAvatarFileId(userId: string, fileId: string | null): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) user.avatarFileId = fileId;
+  }
 }
 
 function toUserRecord(user: {
@@ -118,6 +130,7 @@ function toUserRecord(user: {
   isActive: boolean;
   totpSecret: string | null;
   totpEnabled: boolean;
+  avatarFileId: string | null;
   role: { name: Role };
 }): UserRecord {
   return {
@@ -131,6 +144,7 @@ function toUserRecord(user: {
     isActive: user.isActive,
     totpSecret: user.totpSecret,
     totpEnabled: user.totpEnabled,
+    avatarFileId: user.avatarFileId,
   };
 }
 
@@ -224,6 +238,18 @@ export class PrismaUsersRepository implements UsersRepository {
       include: { role: true },
     });
     return toUserRecord(updated);
+  }
+
+  async getAvatarFileId(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarFileId: true },
+    });
+    return user?.avatarFileId ?? null;
+  }
+
+  async setAvatarFileId(userId: string, fileId: string | null): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { avatarFileId: fileId } });
   }
 
   async countActiveAdmins(excludingUserId?: string): Promise<number> {
