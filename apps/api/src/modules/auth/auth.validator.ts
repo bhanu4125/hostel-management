@@ -29,7 +29,9 @@ export const loginSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const refreshSchema = z.object({
-  refreshToken: z.string().min(1, "Refresh token is required"),
+  // Optional: the cookie transport (hms_refresh) is the primary source;
+  // the body field remains for non-browser clients.
+  refreshToken: z.string().min(1, "Refresh token is required").optional(),
 });
 export type RefreshInput = z.infer<typeof refreshSchema>;
 

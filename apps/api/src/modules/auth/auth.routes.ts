@@ -7,6 +7,8 @@ import { loginSchema, logoutSchema, refreshSchema, registerSchema } from "./auth
 export interface AuthRouterOptions {
   /** Applied to the credential endpoints (register/login/refresh). */
   rateLimiter?: RequestHandler;
+  /** Refresh-token cookie attributes (Secure in production by default). */
+  cookieOptions?: import("./auth.cookies.js").RefreshCookieOptions;
 }
 
 /**
@@ -18,7 +20,7 @@ export function createAuthRouter(
   authenticate: RequestHandler,
   options: AuthRouterOptions = {},
 ): Router {
-  const controller = new AuthController(service);
+  const controller = new AuthController(service, options.cookieOptions ?? {});
   const router = Router();
   const limiter: RequestHandler[] = options.rateLimiter ? [options.rateLimiter] : [];
 
