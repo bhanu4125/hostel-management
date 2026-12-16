@@ -9,6 +9,7 @@ import {
   refreshTokenFromRequest,
   type RefreshCookieOptions,
 } from "./auth.cookies.js";
+import { hashRefreshToken } from "./auth.security.js";
 import type { AuthService } from "./auth.service.js";
 import type { SessionContext } from "./auth.types.js";
 import type { LoginInput, LogoutInput, RefreshInput, RegisterInput } from "./auth.validator.js";
@@ -82,6 +83,40 @@ export class AuthController {
       `${CSRF_COOKIE}=${token}; Path=/; SameSite=Lax${process.env["NODE_ENV"] === "production" ? "; Secure" : ""}`,
     );
     res.status(200).json(success({ csrfToken: token }));
+  };
+
+  private currentTokenHash(req: Request): string | undefined {
+    const token =
+      refreshTokenFromRequest(req) ??
+      (req.body as { refreshToken?: string } | undefined)?.refreshToken;
+    return token ? hashRefreshToken(token) : undefined;
+  }
+
+  listSessions = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw unauthorized();
+    }
+    res
+      .status(200)
+      .json(success(await this.service.listSessions(req.user.id, this.currentTokenHash(req))));
+  };
+
+  revokeSession = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw unauthorized();
+    }
+    const result = await this.service.revokeSession(
+      req.user.id,
+      req.params["id"] ?? "",
+      this.currentTokenHash(req),
+    );
+    if (result.wasCurrent) {
+      res.appendHeader(
+        "set-cookie",
+        `${REFRESH_COOKIE}=; Path=${REFRESH_COOKIE_PATH}; HttpOnly; SameSite=Lax; Max-Age=0`,
+      );
+    }
+    res.status(200).json(success({ revoked: result.revoked }));
   };
 
   me = async (req: Request, res: Response): Promise<void> => {

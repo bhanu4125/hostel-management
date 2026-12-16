@@ -1,4 +1,4 @@
-import { conflict, forbidden, unauthorized } from "../../common/errors.js";
+import { conflict, forbidden, notFound, unauthorized } from "../../common/errors.js";
 import type { AuthRepository } from "./auth.repository.js";
 import {
   generateRefreshToken,
@@ -14,6 +14,7 @@ import {
   type IssuedTokens,
   type PublicUser,
   type SessionContext,
+  type SessionView,
   type UserRecord,
 } from "./auth.types.js";
 import type { LoginInput, RegisterInput } from "./auth.validator.js";
@@ -115,6 +116,33 @@ export class AuthService {
       return;
     }
     await this.repository.revokeAllRefreshTokens(userId);
+  }
+
+  async listSessions(userId: string, currentTokenHash?: string): Promise<SessionView[]> {
+    const records = await this.repository.listActiveRefreshTokens(userId);
+    return records.map((record) => ({
+      id: record.id,
+      createdAt: record.createdAt,
+      expiresAt: record.expiresAt,
+      ipAddress: record.ipAddress,
+      userAgent: record.userAgent,
+      isCurrent: currentTokenHash !== undefined && record.tokenHash === currentTokenHash,
+    }));
+  }
+
+  async revokeSession(
+    userId: string,
+    sessionId: string,
+    currentTokenHash?: string,
+  ): Promise<{ revoked: boolean; wasCurrent: boolean }> {
+    const records = await this.repository.listActiveRefreshTokens(userId);
+    const target = records.find((r) => r.id === sessionId);
+    if (!target) throw notFound("Session");
+    const revoked = await this.repository.revokeRefreshTokenForUser(sessionId, userId);
+    return {
+      revoked,
+      wasCurrent: currentTokenHash !== undefined && target.tokenHash === currentTokenHash,
+    };
   }
 
   async getCurrentUser(userId: string): Promise<PublicUser> {
