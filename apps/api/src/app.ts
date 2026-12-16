@@ -24,6 +24,7 @@ export interface AppDependencies {
   complaintsRouter?: Router;
   feeInvoicesRouter?: Router;
   visitorsRouter?: Router;
+  nightRollcallRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
 }
@@ -103,6 +104,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.visitorsRouter) {
     app.use("/api/v1/visitors", deps.visitorsRouter);
+  }
+  if (deps.nightRollcallRouter) {
+    app.use("/api/v1/night-rollcall", deps.nightRollcallRouter);
   }
 
   app.use(notFoundHandler);
