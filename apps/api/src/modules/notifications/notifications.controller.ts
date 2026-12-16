@@ -5,10 +5,13 @@ import { verifyAccessToken } from "../auth/auth.security.js";
 import type { NotificationsService } from "./notifications.service.js";
 import type { ListNotificationsQuery } from "./notifications.validator.js";
 
+import type { EmailService } from "./notifications.email.js";
+
 export class NotificationsController {
   constructor(
     private readonly service: NotificationsService,
     private readonly jwtSecret?: string,
+    private readonly emailService?: EmailService,
   ) {}
 
   private userId(req: Request): string {
@@ -77,6 +80,13 @@ export class NotificationsController {
       clearInterval(heartbeat);
       unsubscribe();
     });
+  };
+
+  processEmails = async (_req: Request, res: Response): Promise<void> => {
+    if (!this.emailService) {
+      throw new AppError(500, "EMAIL_NOT_CONFIGURED", "Email outbox processing is not configured");
+    }
+    res.status(200).json(success(await this.emailService.processPending(50)));
   };
 
   markAllRead = async (req: Request, res: Response): Promise<void> => {
