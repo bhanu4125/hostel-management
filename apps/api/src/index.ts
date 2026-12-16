@@ -163,6 +163,8 @@ const feeInvoicesService = new FeeInvoicesService(
 const filesService = new FilesService(
   new PrismaFilesRepository(prisma),
   new LocalDiskFileStorage(env.FILE_STORAGE_DIR ?? "uploads"),
+  {},
+  usersRepository,
 );
 const emailService = new EmailService(new PrismaEmailOutboxRepository(prisma));
 const notificationsService = new NotificationsService(new PrismaNotificationsRepository(prisma), {

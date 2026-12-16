@@ -34,3 +34,9 @@ export interface Actor {
   id: string;
   role: string;
 }
+
+/** Port linking a user to their avatar file (implemented by users module). */
+export interface AvatarLinker {
+  getAvatarFileId(userId: string): Promise<string | null>;
+  setAvatarFileId(userId: string, fileId: string | null): Promise<void>;
+}

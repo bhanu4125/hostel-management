@@ -80,6 +80,7 @@ export class InMemoryAuthRepository implements AuthRepository {
       isActive: true,
       totpSecret: null,
       totpEnabled: false,
+      avatarFileId: null,
     };
     this.users.set(user.id, user);
     return { ...user };
@@ -175,6 +176,7 @@ function toUserRecord(user: {
   isActive: boolean;
   totpSecret: string | null;
   totpEnabled: boolean;
+  avatarFileId: string | null;
   role: { name: Role };
 }): UserRecord {
   return {
@@ -188,6 +190,7 @@ function toUserRecord(user: {
     isActive: user.isActive,
     totpSecret: user.totpSecret,
     totpEnabled: user.totpEnabled,
+    avatarFileId: user.avatarFileId,
   };
 }
 

@@ -65,6 +65,31 @@ export class FilesController {
     res.status(200).send(buffer);
   };
 
+  uploadAvatar = async (req: Request, res: Response): Promise<void> => {
+    const file = (req as Request & { file?: UploadedFile }).file;
+    if (!file) throw validationError('A file upload named "file" is required');
+    const stored = await this.service.setAvatar(this.actor(req), {
+      filename: file.originalname,
+      mimeType: file.mimetype,
+      buffer: file.buffer,
+    });
+    res.status(201).json(success(stored));
+  };
+
+  downloadAvatar = async (req: Request, res: Response): Promise<void> => {
+    this.actor(req); // authentication required, ownership is not
+    const { file, buffer } = await this.service.downloadAvatar(req.params["userId"] ?? "");
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Content-Length", String(buffer.length));
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.status(200).send(buffer);
+  };
+
+  removeAvatar = async (req: Request, res: Response): Promise<void> => {
+    await this.service.removeAvatar(this.actor(req));
+    res.status(200).json(success({ deleted: true }));
+  };
+
   deleteFile = async (req: Request, res: Response): Promise<void> => {
     await this.service.delete(this.actor(req), req.params["id"] ?? "");
     res.status(200).json(success({ deleted: true }));

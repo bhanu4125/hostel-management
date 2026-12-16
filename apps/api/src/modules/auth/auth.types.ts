@@ -20,6 +20,7 @@ export interface UserRecord {
   isActive: boolean;
   totpSecret: string | null;
   totpEnabled: boolean;
+  avatarFileId: string | null;
 }
 
 /** Public projection returned to clients — never includes the password hash. */
@@ -29,6 +30,7 @@ export interface PublicUser {
   fullName: string;
   phone: string | null;
   role: Role;
+  avatarFileId: string | null;
 }
 
 export interface RefreshTokenRecord {
@@ -86,5 +88,6 @@ export function toPublicUser(user: UserRecord): PublicUser {
     fullName: user.fullName,
     phone: user.phone,
     role: user.role,
+    avatarFileId: user.avatarFileId,
   };
 }

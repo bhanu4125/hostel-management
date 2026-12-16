@@ -12,7 +12,11 @@ import { requirePermission } from "../../middleware/rbac.js";
 import { asyncHandler, validate } from "../../middleware/validate.js";
 import { FilesController } from "./files.controller.js";
 import type { FilesService } from "./files.service.js";
-import { listByEntityQuerySchema, uploadFileBodySchema } from "./files.validator.js";
+import {
+  listByEntityQuerySchema,
+  uploadFileBodySchema,
+  userIdParamSchema,
+} from "./files.validator.js";
 
 // Hard transport ceiling; the service enforces the (smaller) domain limit
 // with a precise 413 so clients learn the real rule.
@@ -41,6 +45,27 @@ export function createFilesRouter(service: FilesService, authenticate: RequestHa
   const controller = new FilesController(service);
   const router = Router();
 
+  // Avatar routes must precede `/:id` so "avatar" is not parsed as a file id.
+  router.post(
+    "/avatar",
+    authenticate,
+    requirePermission("files:create"),
+    uploadSingleFile,
+    asyncHandler(controller.uploadAvatar),
+  );
+  router.get(
+    "/avatar/:userId/content",
+    authenticate,
+    requirePermission("files:read"),
+    validate({ params: userIdParamSchema }),
+    asyncHandler(controller.downloadAvatar),
+  );
+  router.delete(
+    "/avatar",
+    authenticate,
+    requirePermission("files:delete"),
+    asyncHandler(controller.removeAvatar),
+  );
   router.post(
     "/",
     authenticate,

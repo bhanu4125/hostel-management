@@ -19,6 +19,7 @@ export function toAdminUserView(user: UserRecord): AdminUserView {
     fullName: user.fullName,
     phone: user.phone,
     role: user.role,
+    avatarFileId: user.avatarFileId,
     isActive: user.isActive,
   };
 }
