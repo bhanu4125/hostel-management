@@ -36,6 +36,18 @@ export interface RefreshTokenRecord {
   expiresAt: Date;
   revokedAt: Date | null;
   replacedById: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: Date;
+}
+
+export interface SessionView {
+  id: string;
+  createdAt: Date;
+  expiresAt: Date;
+  ipAddress: string | null;
+  userAgent: string | null;
+  isCurrent: boolean;
 }
 
 export interface IssuedTokens {

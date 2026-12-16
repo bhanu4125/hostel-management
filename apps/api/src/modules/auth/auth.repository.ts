@@ -29,6 +29,8 @@ export interface AuthRepository {
   findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
   revokeRefreshToken(id: string, replacedById?: string): Promise<void>;
   revokeAllRefreshTokens(userId: string): Promise<void>;
+  listActiveRefreshTokens(userId: string): Promise<RefreshTokenRecord[]>;
+  revokeRefreshTokenForUser(id: string, userId: string): Promise<boolean>;
   touchLastLogin(userId: string): Promise<void>;
 }
 
@@ -93,6 +95,9 @@ export class InMemoryAuthRepository implements AuthRepository {
       expiresAt: input.expiresAt,
       revokedAt: null,
       replacedById: null,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+      createdAt: new Date(),
     };
     this.refreshTokens.set(record.id, record);
     return { ...record };
@@ -118,6 +123,23 @@ export class InMemoryAuthRepository implements AuthRepository {
         record.revokedAt = new Date();
       }
     }
+  }
+
+  async listActiveRefreshTokens(userId: string): Promise<RefreshTokenRecord[]> {
+    const now = new Date();
+    return [...this.refreshTokens.values()]
+      .filter(
+        (r) => r.userId === userId && r.revokedAt === null && r.expiresAt.getTime() > now.getTime(),
+      )
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((r) => ({ ...r }));
+  }
+
+  async revokeRefreshTokenForUser(id: string, userId: string): Promise<boolean> {
+    const record = this.refreshTokens.get(id);
+    if (!record || record.userId !== userId || record.revokedAt !== null) return false;
+    record.revokedAt = new Date();
+    return true;
   }
 
   async touchLastLogin(_userId: string): Promise<void> {
@@ -230,6 +252,21 @@ export class PrismaAuthRepository implements AuthRepository {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  async listActiveRefreshTokens(userId: string): Promise<RefreshTokenRecord[]> {
+    return this.prisma.refreshToken.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async revokeRefreshTokenForUser(id: string, userId: string): Promise<boolean> {
+    const result = await this.prisma.refreshToken.updateMany({
+      where: { id, userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return result.count > 0;
   }
 
   async touchLastLogin(userId: string): Promise<void> {

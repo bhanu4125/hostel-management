@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from "express";
+import { idParamSchema } from "@hms/shared";
 import { asyncHandler, validate } from "../../middleware/validate.js";
 import { AuthController } from "./auth.controller.js";
 import type { AuthService } from "./auth.service.js";
@@ -49,6 +50,13 @@ export function createAuthRouter(
     asyncHandler(controller.logout),
   );
   router.get("/csrf", asyncHandler(controller.getCsrfToken));
+  router.get("/sessions", authenticate, asyncHandler(controller.listSessions));
+  router.delete(
+    "/sessions/:id",
+    authenticate,
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.revokeSession),
+  );
   router.get("/me", authenticate, asyncHandler(controller.me));
 
   return router;
