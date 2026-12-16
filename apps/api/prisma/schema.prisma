@@ -214,6 +214,7 @@ model User {
   refreshTokens        RefreshToken[]
   auditLogs            AuditLog[]
   noticesPublished     Notice[]
+  notifications        Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -585,6 +586,20 @@ model Notice {
 
   @@index([audience, isPinned, createdAt])
   @@index([expiresAt])
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  entityType String?
+  entityId  String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
 }
 
 model AuditLog {

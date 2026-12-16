@@ -35,6 +35,9 @@ import { MealFeedbackService } from "./modules/mess-feedback/mess-feedback.servi
 import { PrismaExecutiveAnalyticsRepository } from "./modules/executive-analytics/executive-analytics.repository.js";
 import { createExecutiveAnalyticsRouter } from "./modules/executive-analytics/executive-analytics.routes.js";
 import { ExecutiveAnalyticsService } from "./modules/executive-analytics/executive-analytics.service.js";
+import { PrismaNotificationsRepository } from "./modules/notifications/notifications.repository.js";
+import { createNotificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { NotificationsService } from "./modules/notifications/notifications.service.js";
 import { PrismaNoticesRepository } from "./modules/notices/notices.repository.js";
 import { createNoticesRouter } from "./modules/notices/notices.routes.js";
 import { NoticesService } from "./modules/notices/notices.service.js";
@@ -149,12 +152,15 @@ const feeInvoicesService = new FeeInvoicesService(
   undefined,
   new PrismaFeePaymentsRepository(prisma),
 );
+const notificationsService = new NotificationsService(new PrismaNotificationsRepository(prisma));
 const complaintsService = new ComplaintsService(
   new PrismaComplaintsRepository(prisma),
   usersRepository,
   roomsRepository,
   blocksRepository,
   auditService,
+  undefined,
+  (input) => notificationsService.notify(input).catch(() => undefined),
 );
 const messMenusService = new MessMenusService(new PrismaMessMenusRepository(prisma), auditService);
 const messHeadcountService = new MessHeadcountService(new PrismaMessHeadcountRepository(prisma));
@@ -247,6 +253,10 @@ const app = createApp({
   noticesRouter: createNoticesRouter(noticesService, authenticate(env.JWT_SECRET, repository)),
   executiveAnalyticsRouter: createExecutiveAnalyticsRouter(
     executiveAnalyticsService,
+    authenticate(env.JWT_SECRET, repository),
+  ),
+  notificationsRouter: createNotificationsRouter(
+    notificationsService,
     authenticate(env.JWT_SECRET, repository),
   ),
 });

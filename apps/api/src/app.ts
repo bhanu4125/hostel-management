@@ -30,6 +30,7 @@ export interface AppDependencies {
   nightRollcallRouter?: Router;
   noticesRouter?: Router;
   executiveAnalyticsRouter?: Router;
+  notificationsRouter?: Router;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
   /** Browser origins allowed by the strict CORS allow-list (exact matches only). */
@@ -130,6 +131,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.executiveAnalyticsRouter) {
     app.use("/api/v1/executive-analytics", deps.executiveAnalyticsRouter);
+  }
+  if (deps.notificationsRouter) {
+    app.use("/api/v1/notifications", deps.notificationsRouter);
   }
 
   app.use(notFoundHandler);
