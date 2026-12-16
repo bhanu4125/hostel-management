@@ -3,6 +3,50 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 4 — Finalization (2026-12-16)
+
+### Prompt
+
+> Execute Phase 4 as separate sequential PRs: (1) executive analytics
+> endpoints with Redis caching, (2) paginated/filterable audit viewer,
+> (3) executive dashboard web, (4) audit trail web UI with diff drawer,
+> (5) perf hardening (Helmet, strict CORS, request IDs, indexes, graceful
+> shutdown), (6) coverage audit + edge-case tests, (7) docs final polish.
+
+### Execution notes & decisions
+
+- **Analytics reuse, don't reinvent:** occupancy totals come from the
+  existing heatmap aggregation, complaint breaches from the SLA evaluator,
+  and mess trends from the headcount forecast — the executive module is a
+  snapshot composer plus pure aggregators, cached 120s per window.
+- **Audit viewer was an extension, not a rebuild:** the Phase 1 audit
+  module already paginated by actor/entity/action; Phase 4 added the
+  date-range + entityId filters and a single-entry fetch the UI needs.
+- **Hardening is middleware-level:** Helmet + strict exact-match CORS
+  (`WEB_ORIGIN`) inside `createApp` so tests exercise the real stack;
+  request-ID tracing already existed from Phase 1 and gained coverage
+  assertions. Graceful shutdown was extracted to a testable helper
+  (`src/shutdown.ts`) with drain-timeout force-close.
+- **Coverage:** v8 instrumentation added to all three packages
+  (`test:coverage`); type-only files excluded from the metric. Baseline →
+  final: api 70.8% → 79.7% lines (route tests for rooms/mess-menus/
+  notices/visitors controllers, QR malformed-payload edges), web
+  91.8% → 94.4% (token-store, AuthLayout, formatter edges), shared 99.4%
+  (envelope schema tests). Remaining uncovered lines are overwhelmingly
+  Prisma adapter bodies, which need a live database by construction.
+- **Docs:** README rewritten end-to-end (Mermaid architecture diagram,
+  setup guide, seed credentials, full API overview); ARCHITECTURE.md
+  gained the final module map and cross-cutting patterns; this log closes
+  the phase history at PR #63.
+
+### Verification at end of Phase 4
+
+- PRs #57–#63 merged sequentially, each green on lint/typecheck/vitest
+  (plus `next build` on web PRs).
+- New tests: analytics 6, audit filters 1, web executive 4, web audit 5,
+  hardening 8, coverage push +19 (444 tests total: api 283, web 144,
+  shared 17).
+
 ## Phase 3C — Fees, Visitors, Attendance, Notices (2026-12-16)
 
 ### Prompt

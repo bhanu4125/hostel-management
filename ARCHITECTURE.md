@@ -1,8 +1,8 @@
 # Architecture
 
-This document records the system design and the decisions made in Phase 1
-(Batch 1). It is updated as later phases land; prompt/decision history lives
-in [PROMPTS.md](PROMPTS.md), operating rules in [AGENTS.md](AGENTS.md).
+This document records the system design and the decisions made across
+Phases 1–4. Prompt/decision history lives in [PROMPTS.md](PROMPTS.md),
+operating rules in [AGENTS.md](AGENTS.md).
 
 ## Shape: modular monolith in a pnpm monorepo
 
@@ -132,13 +132,50 @@ pnpm 10.14 + Node 22, frozen-lockfile install, Prisma client generation
 Vitest suite. Work follows the AGENTS.md atomic PR workflow: one focused
 branch, 1–3 conventional commits, local verification, PR, merge to `main`.
 
+## Module map (final)
+
+Every feature is a folder under `apps/api/src/modules/<feature>/` with the
+standard seven-file layout plus pure helpers; the web app mirrors the
+structure under `apps/web/src/components/<feature>/` with container pages
+owning TanStack Query and presentational components owning rendering.
+
+| Area        | API modules                                                 | Key invariants                                                                                             |
+| ----------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Residency   | blocks, rooms, allocations, waitlist, room-swaps, occupancy | One ACTIVE allocation per bed/student; atomic swap/transfer composites; FIFO waitlist promotion on vacate  |
+| Gate passes | gatepasses (+ policy, transitions, QR, curfew)              | Per-type windows; HMAC-signed QR tokens; expiry never blocks check-in; clock-injected services             |
+| Mess        | mess-menus, meal-opt-outs, mess-headcount, mess-feedback    | Special-date overrides weekly; per-meal cutoffs; integer-paise rebates; set-algebra headcount              |
+| Maintenance | complaints (+ SLA, transitions)                             | Priority deadlines (4h/12h/24h/72h) with L1–L3 escalation; guarded technician state machine                |
+| Money       | fee-invoices (+ fines, payments)                            | Rebate auto-deduction from the opt-out ledger; ₹50/day fine capped at 20%; derived OVERDUE status          |
+| Operations  | visitors, night-rollcall, notices                           | Masked ID proof (last 4 only); residents derived live from allocations; targeted feeds resolved per viewer |
+| Platform    | auth, users, audit, executive-analytics, health             | Refresh rotation with reuse-as-theft; append-only sanitized audit trail; cached executive aggregates       |
+
+## Cross-cutting patterns that emerged
+
+- **Derived, not stored:** complaint SLA breach, invoice OVERDUE, occupancy
+  and headcount are pure evaluations over snapshots (`*.policy.ts`,
+  `*.aggregate.ts`, `*.forecast.ts`, `*.summary.ts`), so stored state and
+  reported state cannot drift.
+- **Clock injection:** time-sensitive services accept a `now()` function —
+  the integration suites drive whole lifecycles (apply → approve → late
+  check-in → curfew flag) deterministically by advancing an injected clock.
+- **Money in minor units:** fee/rebate arithmetic is integer paise in the
+  API; Decimal columns mirror totals only at the Prisma boundary.
+- **Caching:** occupancy (60s) and executive analytics (120s) sit behind
+  `CacheService` (Redis in production, memory otherwise, graceful
+  degradation when the store is unreachable).
+- **Hardening:** Helmet response headers, strict exact-match CORS
+  (`WEB_ORIGIN`), per-request correlation IDs (echoed `x-request-id`),
+  auth rate limiting, and graceful shutdown (drain → force-close →
+  disconnect) in `src/shutdown.ts`.
+
 ## Known limitations / planned hardening
 
-- Refresh tokens travel in JSON bodies (cookie transport planned).
-- No rate limiting on auth endpoints yet (arrives with users/admin phase).
-- Redis is in the target stack but unused until caching/queues land.
-- `schema.prisma` is a single file; split via `prismaSchemaFolder` if it
-  outgrows comfortable review size.
-- Audit logging middleware and the remaining feature modules (rooms,
-  allocations, gate passes, mess, complaints, fees, visitors) build on
-  the patterns established here in subsequent phases.
+- Refresh tokens travel in JSON bodies (httpOnly-cookie transport is the
+  planned upgrade; the token store is already isolated behind an interface).
+- Visitor ID proof numbers are stored masked (last 4) by design; full
+  verification against the physical document stays a security-desk step.
+- `schema.prisma` is a single file (~600 lines); split via
+  `prismaSchemaFolder` if it outgrows comfortable review size.
+- Prisma adapters are covered by typechecking and the schema, but not by
+  live-database tests — the suites run against in-memory adapters by
+  design, so adapter SQL is the one layer exercised only in production.

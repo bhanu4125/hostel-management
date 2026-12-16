@@ -1,59 +1,114 @@
 # Hostel Management System
 
-A production-grade, modular full-stack hostel management system: residency
-(blocks, floors, rooms, beds, allocations), leave (gate passes), mess
-(menus, meal opt-outs and rebates), complaints, fee invoicing, visitors and
-audit logging — with role-based access for students, wardens, caretakers,
-mess managers, accountants and admins.
+A production-grade, modular full-stack hostel management system covering the
+complete resident lifecycle: inventory and bed allocation with waitlists and
+room swaps, gate passes with signed-QR verification and curfew alerts, mess
+menus with opt-out rebates and headcount forecasting, maintenance complaints
+with priority SLAs, fee invoicing and payments with late fines, visitor logs,
+night roll-call, targeted notices, executive analytics and a full audit trail.
 
-> Phase 1 (Batch 1) is complete: monorepo scaffold, CI, shared RBAC/types,
-> API core, Prisma schema, auth module, and the web editorial design system.
-> See [ARCHITECTURE.md](ARCHITECTURE.md) for design decisions and
-> [PROMPTS.md](PROMPTS.md) for the decision/prompt log.
+Built as a pnpm monorepo: an Express/TypeScript API, a Next.js web app in a
+warm editorial design language, and a shared RBAC/types package. Every backend
+feature follows the same modular layout (routes → controller → service →
+repository → validator → types, with co-located tests), and the web UI mirrors
+the shared permission matrix so each role only sees what it may call.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Web["apps/web — Next.js 15 (App Router)"]
+        UI["Role-aware pages<br/>TanStack Query + RHF"]
+    end
+    subgraph API["apps/api — Express 4 + TypeScript (strict)"]
+        MW["Helmet · strict CORS · request-id<br/>rate limit · audit interceptor"]
+        MOD["Feature modules<br/>routes → controller → service<br/>→ repository (Prisma / in-memory)"]
+        CACHE["CacheService<br/>Redis (or memory fallback)"]
+    end
+    subgraph Data["Infrastructure"]
+        PG[("PostgreSQL<br/>Prisma ORM")]
+        RD[("Redis<br/>cache + rate limits")]
+    end
+    subgraph Shared["packages/shared"]
+        RBAC["Roles & permission matrix<br/>API envelope · base Zod schemas"]
+    end
+
+    UI -- "Bearer JWT (refresh rotation)" --> MW --> MOD
+    MOD --> PG
+    MOD --> CACHE --> RD
+    MOD -.-> RBAC
+    UI -.-> RBAC
+```
+
+Key design decisions (see [ARCHITECTURE.md](ARCHITECTURE.md) for the full
+record):
+
+- **Repository ports everywhere.** Services depend on interfaces; Prisma
+  adapters serve production, in-memory adapters (sharing the same maps
+  across modules) make the entire API testable without a database.
+- **Money is integer minor units** (paise) in the API; the legacy Decimal
+  columns mirror totals at the Prisma boundary.
+- **Derived statuses, not stored guesses:** invoice OVERDUE, complaint SLA
+  breaches, occupancy and headcount are computed pure functions over
+  snapshots, so numbers never drift from their source rows.
+- **Append-only audit trail:** every mutation is recorded with actor, diff
+  and IP; entries are sanitized (credentials redacted) and immutable.
 
 ## Stack
 
-| Layer   | Technology                                                                       |
-| ------- | -------------------------------------------------------------------------------- |
-| API     | Node.js 22, Express 4, TypeScript (strict), Prisma ORM, PostgreSQL, Zod          |
-| Web     | Next.js 15 (App Router), TypeScript (strict), Tailwind CSS v4                    |
-| Shared  | `@hms/shared` — roles, permission matrix, API envelope types, Zod schemas        |
-| Tooling | pnpm workspaces, ESLint 9 (flat), Prettier, Vitest + Supertest / Testing Library |
-
-Redis is part of the target stack (added with the caching/queue phases);
-the current auth implementation needs no external services beyond Postgres.
+| Layer   | Technology                                                                                          |
+| ------- | --------------------------------------------------------------------------------------------------- |
+| API     | Node.js 22, Express 4, TypeScript (strict), Prisma ORM, PostgreSQL, Redis, Zod, Helmet + CORS       |
+| Web     | Next.js 15 (App Router), TypeScript (strict), Tailwind CSS v4, TanStack Query, React Hook Form      |
+| Shared  | `@hms/shared` — roles, permission matrix, API envelope types, base schemas                          |
+| Tooling | pnpm workspaces, ESLint 9 (flat), Prettier, Vitest + Supertest / Testing Library, GitHub Actions CI |
 
 ## Repository layout
 
 ```
 apps/
   api/                 Express API — src/modules/<feature>/ per feature
-  web/                 Next.js app — src/app, src/components/ui
+  web/                 Next.js app — src/app, src/components/<feature>
 packages/
   shared/              @hms/shared (RBAC, envelope, base schemas)
 .github/workflows/     CI: lint + typecheck + vitest on PRs and main
 AGENTS.md              Operating rules (architecture, UI direction, PR workflow)
-ARCHITECTURE.md        System design and Phase 1 decisions
-PROMPTS.md             Prompt/decision log
+ARCHITECTURE.md        System design and decision record
+PROMPTS.md             Prompt/decision log across all phases
 ```
 
-## Prerequisites
+## Setup guide
 
-- Node.js ≥ 22 and pnpm ≥ 10 (`corepack enable` or `npm i -g pnpm`)
-- PostgreSQL (for running the API against a real database)
+### Prerequisites
+
+- Node.js ≥ 22 and pnpm ≥ 10 (`corepack enable`)
+- PostgreSQL (API database) — Redis is optional (memory fallback when unset)
 - GitHub CLI (`gh`) for the PR workflow
 
-## Quickstart
+### 1. Install and configure
 
 ```bash
 pnpm install
-cp .env.example .env   # adjust values; never commit real secrets
+cp .env.example .env        # root app env (web + shared defaults)
+cp apps/api/.env.example apps/api/.env   # API env: DATABASE_URL, JWT_SECRET, WEB_ORIGIN, …
+```
 
-# Database (apps/api/.env.example has the API-specific variables)
-pnpm --filter @hms/api run db:generate
-pnpm --filter @hms/api run db:migrate   # applies prisma/migrations
-pnpm --filter @hms/api run db:seed      # creates the six RBAC roles
+Key variables: `DATABASE_URL`, `REDIS_URL` (optional), `JWT_SECRET`
+(required in production), `JWT_ACCESS_EXPIRES_IN`,
+`JWT_REFRESH_EXPIRES_IN_DAYS`, `WEB_ORIGIN` (comma-separated CORS allow-list,
+defaults to `http://localhost:3000`), `NEXT_PUBLIC_API_URL` (web → API base).
 
+### 2. Database
+
+```bash
+pnpm --filter @hms/api run db:generate   # Prisma client
+pnpm --filter @hms/api run db:migrate    # apply prisma/migrations
+pnpm --filter @hms/api run db:seed       # roles, staff, students, inventory, menus
+```
+
+### 3. Run
+
+```bash
 # Terminal 1 — API on http://localhost:4000
 pnpm --filter @hms/api run dev
 curl http://localhost:4000/health
@@ -62,52 +117,80 @@ curl http://localhost:4000/health
 pnpm --filter @hms/web run dev
 ```
 
-## Scripts
+### Scripts
 
-| Command                           | What it does                                          |
-| --------------------------------- | ----------------------------------------------------- |
-| `pnpm lint`                       | ESLint over the whole repo                            |
-| `pnpm typecheck`                  | `tsc --noEmit` in every workspace package             |
-| `pnpm test`                       | Vitest in every package (65 tests at Phase 1 Batch 1) |
-| `pnpm format`                     | Prettier write                                        |
-| `pnpm --filter @hms/api run db:*` | Prisma generate / validate / migrate / seed / studio  |
+| Command                           | What it does                                                    |
+| --------------------------------- | --------------------------------------------------------------- |
+| `pnpm lint`                       | ESLint over the whole repo                                      |
+| `pnpm typecheck`                  | `tsc --noEmit` in every workspace package                       |
+| `pnpm test`                       | Vitest in every package (444 tests)                             |
+| `pnpm test:coverage`              | Vitest with v8 coverage (api ~80%, web ~94%, shared ~99% lines) |
+| `pnpm format`                     | Prettier write                                                  |
+| `pnpm --filter @hms/api run db:*` | Prisma generate / validate / migrate / seed / studio            |
 
-## API conventions
+## Seed credentials (development only)
 
-- **Envelope:** every response is `{ success: true, data, meta? }` or
-  `{ success: false, error: { code, message, details? } }` — see
-  `packages/shared/src/api-envelope.ts`.
-- **Health:** `GET /health` and `GET /api/v1/health`.
-- **Auth (mounted at `/api/v1/auth`):**
+`pnpm db:seed` creates every account with the same documented password
+**`SeedPass1!`** (the seed script refuses to run in production without an
+explicit opt-in). Sign in at `http://localhost:3000/login` or via
+`POST /api/v1/auth/login`.
 
-  | Endpoint         | Auth          | Purpose                                             |
-  | ---------------- | ------------- | --------------------------------------------------- |
-  | `POST /register` | public        | Creates a STUDENT account (staff provisioned later) |
-  | `POST /login`    | public        | Email + password → access/refresh tokens            |
-  | `POST /refresh`  | refresh token | Rotates the refresh token, issues a new pair        |
-  | `POST /logout`   | Bearer        | Revokes the presented refresh token (or all)        |
-  | `GET /me`        | Bearer        | Current user profile                                |
+| Role          | Email(s)                                         |
+| ------------- | ------------------------------------------------ |
+| Administrator | `admin@seed.local`                               |
+| Warden        | `warden.a@seed.local`, `warden.b@`, `warden.c@`  |
+| Caretaker     | `caretaker1@seed.local`, `caretaker2@seed.local` |
+| Mess Manager  | `mess@seed.local`                                |
+| Accountant    | `accounts@seed.local`                            |
+| Student       | `student01@seed.local` … (seeded cohort)         |
 
-- **RBAC:** guards (`requireRole`, `requirePermission`) enforce the shared
-  matrix in `@hms/shared`; ADMIN holds every permission by construction.
+## API overview
+
+Base path `/api/v1`. Every response uses the envelope
+`{ success, data, meta? }` / `{ success: false, error: { code, message, details? } }`.
+Access tokens are HS256 JWTs (15 min) with rotating refresh tokens;
+`authenticate` reloads the user so deactivations apply immediately.
+All routes are permission-guarded from the shared matrix in `@hms/shared`.
+
+| Area        | Base path                                                            | Highlights                                                                                           |
+| ----------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Auth/Users  | `/auth`, `/users`                                                    | Register/login/refresh/logout, admin provisioning, role + activation lifecycle                       |
+| Inventory   | `/blocks`, `/floors`, `/rooms`, `/beds`                              | Capacity aggregation, Single/Double/Triple + AC types, bed asset tags, maintenance lock              |
+| Allocations | `/allocations`                                                       | Assign/vacate/transfer with double-booking prevention + audit hooks                                  |
+| Waitlist    | `/waitlist`                                                          | FIFO queue by room category, auto-promotion on vacate                                                |
+| Room swaps  | `/room-swaps`                                                        | Mutual (submit→accept→approve) and vacant swaps, atomic bed exchange                                 |
+| Occupancy   | `/occupancy`                                                         | Summary + block/floor heatmap (Redis-cached 60s)                                                     |
+| Gate passes | `/gate-passes`                                                       | Types (day/overnight/home), warden approval, signed QR check-out/in, curfew alerts endpoint          |
+| Mess        | `/mess-menus`, `/meal-opt-outs`, `/mess-headcount`, `/mess-feedback` | Weekly/special menus, cutoff + rebate math, headcount forecast, ratings + aggregation                |
+| Complaints  | `/complaints`                                                        | Categorized tickets, priority SLA deadlines (4h/12h/24h/72h), breach escalation, technician workflow |
+| Fees        | `/fee-invoices`                                                      | Semester invoices with automatic rebate deduction, payments, ₹50/day late fine (20% cap), receipts   |
+| Visitors    | `/visitors`                                                          | Pre-registration, masked ID proof at check-in, host search                                           |
+| Roll-call   | `/night-rollcall`                                                    | Floor batches (Present/On Leave/Absent) + absentee summary                                           |
+| Notices     | `/notices`                                                           | All/Block/Floor targeting, pin-to-top, expiry                                                        |
+| Analytics   | `/executive-analytics`                                               | Occupancy %, fee collection vs dues, SLA resolution avg, mess trends (Redis-cached 120s)             |
+| Audit       | `/audit-logs`                                                        | Paginated trail filterable by actor/entity/entityId/action/date range                                |
+
+## Roles at a glance
+
+`STUDENT` (own passes, tickets, ledger, ratings) · `WARDEN` (approvals,
+assignments, roll-call, notices, analytics) · `CARETAKER` (security gate
+verification, technician queue, visitor check-in/out, roll-call) ·
+`MESS_MANAGER` (menus, headcounts, feedback) · `ACCOUNTANT` (invoices +
+payments) · `ADMIN` (everything, by construction).
 
 ## Development workflow
 
 Every change follows the atomic PR workflow in [AGENTS.md](AGENTS.md):
-focused branch → 1–3 conventional commits → lint/typecheck/tests →
-`gh pr create` → merge to `main` → pull → next PR. CI
-(`.github/workflows/ci.yml`) runs lint, typecheck and tests on every PR
-and push to `main`.
+focused branch → 1–3 conventional commits → lint/typecheck/tests locally →
+`gh pr create` → CI green → merge to `main` → pull → next PR. CI
+(`.github/workflows/ci.yml`) runs lint, typecheck and the full Vitest suite
+on every PR and push to `main`.
 
-### Phase 1 — Batch 1 PRs
+## Delivery history
 
-| PR  | Branch                          | Title                                             | Status  |
-| --- | ------------------------------- | ------------------------------------------------- | ------- |
-| #1  | `chore/monorepo-scaffold`       | pnpm workspace, TS/ESLint/Prettier, env examples  | merged  |
-| #2  | `ci/github-actions`             | GitHub Actions lint/typecheck/vitest pipeline     | merged  |
-| #3  | `feat/shared-rbac-types`        | 6 roles, permission matrix, envelope, Zod schemas | merged  |
-| #4  | `feat/api-core-bootstrap`       | Express core: logger, validation, errors, health  | merged  |
-| #5  | `feat/prisma-schema-core`       | Core Prisma schema + initial migration            | merged  |
-| #6  | `feat/api-auth-rbac`            | Auth module: rotation, logout, RBAC guards        | merged  |
-| #7  | `feat/web-editorial-theme`      | Next.js editorial theme + UI primitives           | merged  |
-| #8  | `docs/architecture-and-prompts` | README, ARCHITECTURE, PROMPTS                     | this PR |
+Phases 1–4 landed as 63 sequential PRs: foundations & auth (#1–#17),
+inventory/allocations/waitlist/swaps/occupancy (#18–#27), gate passes & QR
+(#28–#35), mess & dining (#36–#42), maintenance SLA (#43–#48), fees/visitors/
+roll-call/notices (#49–#56), and finalization — executive analytics, audit
+viewer, hardening, coverage and docs (#57–#63). See [PROMPTS.md](PROMPTS.md)
+for the per-phase decision log.
