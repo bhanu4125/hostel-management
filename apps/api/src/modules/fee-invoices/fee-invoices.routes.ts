@@ -8,6 +8,7 @@ import {
   generateBatchInvoicesSchema,
   generateInvoiceSchema,
   listFeeInvoicesQuerySchema,
+  recordPaymentSchema,
 } from "./fee-invoices.validator.js";
 
 /**
@@ -49,6 +50,27 @@ export function createFeeInvoicesRouter(
     requirePermission("fee-invoices:read"),
     validate({ params: idParamSchema }),
     asyncHandler(controller.getInvoice),
+  );
+  router.post(
+    "/:id/payments",
+    authenticate,
+    requirePermission("fee-invoices:record-payment"),
+    validate({ params: idParamSchema, body: recordPaymentSchema }),
+    asyncHandler(controller.recordPayment),
+  );
+  router.get(
+    "/:id/payments",
+    authenticate,
+    requirePermission("fee-invoices:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.listPayments),
+  );
+  router.get(
+    "/:id/receipt",
+    authenticate,
+    requirePermission("fee-invoices:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.getReceipt),
   );
   router.post(
     "/:id/cancel",

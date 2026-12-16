@@ -190,6 +190,7 @@ model User {
   complaintsAssigned   Complaint[]    @relation("ComplaintAssignee")
   feeInvoices          FeeInvoice[]   @relation("FeeInvoiceStudent")
   feeInvoicesIssued    FeeInvoice[]   @relation("FeeInvoiceIssuer")
+  feePaymentsRecorded  FeePayment[]   @relation("FeePaymentRecorder")
   visitorsHosted       Visitor[]      @relation("VisitorHost")
   gatePassesApproved   GatePass[]     @relation("GatePassApprover")
   gatePassesCheckedOut GatePass[]     @relation("GatePassCheckout")
@@ -485,6 +486,24 @@ model FeeInvoice {
 
   @@index([studentId, status])
   @@index([status, dueDate])
+  payments      FeePayment[]
+}
+
+model FeePayment {
+  id           String     @id @default(uuid()) @db.Uuid
+  invoiceId    String     @db.Uuid
+  invoice      FeeInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  studentId    String     @db.Uuid
+  amountMinor  Int
+  method       String
+  reference    String?
+  paidAt       DateTime
+  recordedById String     @db.Uuid
+  recordedBy   User       @relation("FeePaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now())
+
+  @@index([invoiceId, paidAt])
+  @@index([studentId, paidAt])
 }
 
 model Visitor {

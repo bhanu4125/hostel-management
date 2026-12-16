@@ -52,6 +52,36 @@ export interface CreateFeeInvoiceInput {
   dueDate: Date;
 }
 
+export type PaymentMethod = "CASH" | "UPI" | "CARD" | "BANK_TRANSFER";
+
+export interface PaymentRecord {
+  id: string;
+  invoiceId: string;
+  studentId: string;
+  amountMinor: number;
+  method: PaymentMethod;
+  reference: string | null;
+  paidAt: Date;
+  recordedById: string;
+  createdAt: Date;
+}
+
+export interface ReceiptPayload {
+  invoiceId: string;
+  invoiceNumber: string;
+  studentId: string;
+  semester: string | null;
+  dueDate: Date;
+  status: FeeInvoiceStatus;
+  lines: { label: string; amountMinor: number }[];
+  payments: PaymentRecord[];
+  totalMinor: number;
+  paidMinor: number;
+  balanceMinor: number;
+  currency: "INR";
+  generatedAt: Date;
+}
+
 export interface Actor {
   id: string;
   role: string;
