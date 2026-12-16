@@ -1,11 +1,15 @@
 import type { Request, Response } from "express";
 import { success } from "@hms/shared";
-import { unauthorized } from "../../common/errors.js";
+import { AppError, unauthorized } from "../../common/errors.js";
+import { verifyAccessToken } from "../auth/auth.security.js";
 import type { NotificationsService } from "./notifications.service.js";
 import type { ListNotificationsQuery } from "./notifications.validator.js";
 
 export class NotificationsController {
-  constructor(private readonly service: NotificationsService) {}
+  constructor(
+    private readonly service: NotificationsService,
+    private readonly jwtSecret?: string,
+  ) {}
 
   private userId(req: Request): string {
     if (!req.user) throw unauthorized();
@@ -30,6 +34,49 @@ export class NotificationsController {
     res
       .status(200)
       .json(success(await this.service.markRead(this.userId(req), req.params["id"] ?? "")));
+  };
+
+  /**
+   * SSE live stream. EventSource cannot send Authorization headers, so the
+   * access token may also arrive as `?accessToken=` (still verified).
+   */
+  stream = async (req: Request, res: Response): Promise<void> => {
+    if (!this.jwtSecret) {
+      throw new AppError(500, "STREAM_NOT_CONFIGURED", "Notification streaming is not configured");
+    }
+    const headerToken = req.header("authorization")?.replace(/^Bearer\s+/i, "");
+    const queryToken =
+      typeof req.query["accessToken"] === "string" ? req.query["accessToken"] : undefined;
+    const token = headerToken ?? queryToken;
+    let userId: string;
+    try {
+      if (!token) throw new Error("missing token");
+      userId = verifyAccessToken(token, this.jwtSecret).sub;
+    } catch {
+      throw unauthorized("Invalid access token");
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    const { unread } = await this.service.unreadCount(userId);
+    res.write(`event: ready\ndata: ${JSON.stringify({ unread })}\n\n`);
+
+    const unsubscribe = this.service.subscribe(userId, (notification) => {
+      res.write(`event: notification\ndata: ${JSON.stringify(notification)}\n\n`);
+    });
+    const heartbeat = setInterval(() => {
+      res.write(": ping\n\n");
+    }, 25_000);
+    heartbeat.unref?.();
+
+    req.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
   };
 
   markAllRead = async (req: Request, res: Response): Promise<void> => {
