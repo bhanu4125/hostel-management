@@ -39,6 +39,10 @@ import {
   EmailService,
   PrismaEmailOutboxRepository,
 } from "./modules/notifications/notifications.email.js";
+import { PrismaFilesRepository } from "./modules/files/files.repository.js";
+import { createFilesRouter } from "./modules/files/files.routes.js";
+import { FilesService } from "./modules/files/files.service.js";
+import { LocalDiskFileStorage } from "./modules/files/files.storage.js";
 import { PrismaNotificationsRepository } from "./modules/notifications/notifications.repository.js";
 import { createNotificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { NotificationsService } from "./modules/notifications/notifications.service.js";
@@ -156,6 +160,10 @@ const feeInvoicesService = new FeeInvoicesService(
   undefined,
   new PrismaFeePaymentsRepository(prisma),
 );
+const filesService = new FilesService(
+  new PrismaFilesRepository(prisma),
+  new LocalDiskFileStorage(env.FILE_STORAGE_DIR ?? "uploads"),
+);
 const emailService = new EmailService(new PrismaEmailOutboxRepository(prisma));
 const notificationsService = new NotificationsService(new PrismaNotificationsRepository(prisma), {
   users: usersRepository,
@@ -268,6 +276,7 @@ const app = createApp({
     authenticate(env.JWT_SECRET, repository),
     { jwtSecret: env.JWT_SECRET, emailService },
   ),
+  filesRouter: createFilesRouter(filesService, authenticate(env.JWT_SECRET, repository)),
 });
 
 const server = app.listen(env.API_PORT, () => {

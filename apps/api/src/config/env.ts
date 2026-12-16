@@ -17,6 +17,8 @@ const envSchema = z.object({
   JWT_REFRESH_EXPIRES_IN_DAYS: z.coerce.number().int().positive().default(30),
   /** Comma-separated browser origins allowed by CORS (strict allow-list). */
   WEB_ORIGIN: z.string().optional(),
+  /** Root directory for locally stored uploaded files. */
+  FILE_STORAGE_DIR: z.string().optional(),
 });
 
 export function parseCorsOrigins(value: string | undefined): string[] {
