@@ -4,8 +4,10 @@ import { requirePermission } from "../../middleware/rbac.js";
 import { asyncHandler, validate } from "../../middleware/validate.js";
 import { ComplaintsController } from "./complaints.controller.js";
 import type { ComplaintsService } from "./complaints.service.js";
+import { uploadSingleFile } from "../files/files.routes.js";
 import {
   assignComplaintSchema,
+  attachmentParamsSchema,
   createComplaintSchema,
   listComplaintsQuerySchema,
   resolveComplaintSchema,
@@ -92,6 +94,28 @@ export function createComplaintsRouter(
     requirePermission("complaints:update"),
     validate({ params: idParamSchema }),
     asyncHandler(controller.closeComplaint),
+  );
+  router.post(
+    "/:id/attachments",
+    authenticate,
+    requirePermission("complaints:update"),
+    uploadSingleFile,
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.addAttachment),
+  );
+  router.get(
+    "/:id/attachments",
+    authenticate,
+    requirePermission("complaints:read"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.listAttachments),
+  );
+  router.delete(
+    "/:id/attachments/:fileId",
+    authenticate,
+    requirePermission("complaints:update"),
+    validate({ params: attachmentParamsSchema }),
+    asyncHandler(controller.removeAttachment),
   );
   router.delete(
     "/:id",

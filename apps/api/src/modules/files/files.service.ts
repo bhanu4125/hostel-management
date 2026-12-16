@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { paginate } from "@hms/shared";
-import { AppError, badRequest, notFound } from "../../common/errors.js";
+import { AppError, badRequest, forbidden, notFound } from "../../common/errors.js";
 import type { FileStorage } from "./files.storage.js";
 import type { FilesRepository } from "./files.repository.js";
 import type {
@@ -157,6 +157,17 @@ export class FilesService {
     const files = await this.repository.listByEntity(entityType, entityId);
     if (STAFF_ROLES.has(actor.role)) return files;
     return files.filter((f) => f.ownerId === actor.id);
+  }
+
+  /** Warden/admin moderation delete (e.g. removing a complaint attachment). */
+  async forceDelete(actor: Actor, id: string): Promise<void> {
+    if (actor.role !== "WARDEN" && actor.role !== "ADMIN") {
+      throw forbidden("Only a warden or admin can delete another user's file");
+    }
+    const file = await this.repository.findById(id);
+    if (!file) throw notFound("File");
+    await this.repository.delete(id);
+    await this.storage.delete(file.storageKey).catch(() => undefined);
   }
 
   async delete(actor: Actor, id: string): Promise<void> {

@@ -1,5 +1,6 @@
 import { paginate } from "@hms/shared";
-import { conflict, forbidden, notFound, validationError } from "../../common/errors.js";
+import { AppError, conflict, forbidden, notFound, validationError } from "../../common/errors.js";
+import type { FileView, UploadInput } from "../files/files.types.js";
 import type { StudentLookup } from "../allocations/allocations.types.js";
 import type { AuditService } from "../audit/audit.service.js";
 import type { BlocksRepository } from "../blocks/blocks.repository.js";
@@ -20,6 +21,18 @@ import type {
   CreateComplaintInput,
 } from "./complaints.types.js";
 import type { ListComplaintsQuery, UpdateComplaintInput } from "./complaints.validator.js";
+
+/** Narrow port to the files module storage (entityType "Complaint"). */
+export interface ComplaintAttachmentStore {
+  upload(actor: Actor, input: UploadInput): Promise<FileView>;
+  listByEntity(actor: Actor, entityType: string, entityId: string): Promise<FileView[]>;
+  getForActor(actor: Actor, id: string): Promise<FileView>;
+  delete(actor: Actor, id: string): Promise<void>;
+  forceDelete(actor: Actor, id: string): Promise<void>;
+}
+
+const ATTACHMENT_ENTITY_TYPE = "Complaint";
+const ATTACHMENT_STAFF_ROLES = ["WARDEN", "ADMIN", "MESS_MANAGER", "CARETAKER"];
 
 /**
  * Complaint core: categorized tickets linked to a room and/or block.
@@ -42,6 +55,7 @@ export class ComplaintsService {
       entityType?: string | null;
       entityId?: string | null;
     }) => Promise<unknown>,
+    private readonly attachments?: ComplaintAttachmentStore,
   ) {}
 
   private async notifyStudent(
@@ -164,6 +178,67 @@ export class ComplaintsService {
     if (!deleted) throw notFound("Complaint");
     await this.recordAudit(actor.id, "DELETE", complaint, { studentId: complaint.studentId });
     return complaint;
+  }
+
+  /** Attach a photo/document to a complaint (files module storage). */
+  async addAttachment(actor: Actor, id: string, input: UploadInput): Promise<FileView> {
+    const complaint = await this.requireComplaint(id);
+    this.assertAttachmentAccess(actor, complaint);
+    if (complaint.status === "CLOSED") {
+      throw conflict("A closed complaint cannot receive attachments");
+    }
+    if (complaint.studentId === actor.id && complaint.status !== "OPEN") {
+      throw conflict("Students can only attach files to complaints that are still open");
+    }
+    const store = this.requireAttachmentStore();
+    const stored = await store.upload(actor, {
+      ...input,
+      entityType: ATTACHMENT_ENTITY_TYPE,
+      entityId: complaint.id,
+    });
+    await this.recordAudit(actor.id, "UPDATE", complaint, {
+      studentId: complaint.studentId,
+      attachmentId: stored.id,
+    });
+    return stored;
+  }
+
+  async listAttachments(actor: Actor, id: string): Promise<FileView[]> {
+    const complaint = await this.requireComplaint(id);
+    this.assertAttachmentAccess(actor, complaint);
+    return this.requireAttachmentStore().listByEntity(actor, ATTACHMENT_ENTITY_TYPE, complaint.id);
+  }
+
+  async removeAttachment(actor: Actor, id: string, fileId: string): Promise<void> {
+    const complaint = await this.requireComplaint(id);
+    this.assertAttachmentAccess(actor, complaint);
+    const store = this.requireAttachmentStore();
+    const file = await store.getForActor(actor, fileId);
+    if (file.entityType !== ATTACHMENT_ENTITY_TYPE || file.entityId !== complaint.id) {
+      throw notFound("Attachment");
+    }
+    if (file.ownerId === actor.id) {
+      await store.delete(actor, fileId);
+    } else if (actor.role === "WARDEN" || actor.role === "ADMIN") {
+      await store.forceDelete(actor, fileId);
+    } else {
+      throw forbidden("Only the file owner or a warden/admin can remove this attachment");
+    }
+  }
+
+  private assertAttachmentAccess(actor: Actor, complaint: ComplaintRecord): void {
+    const isOwner = complaint.studentId === actor.id;
+    const isStaff = ATTACHMENT_STAFF_ROLES.includes(actor.role);
+    if (!isOwner && !isStaff) {
+      throw forbidden("Only the complainant or maintenance staff can access these attachments");
+    }
+  }
+
+  private requireAttachmentStore(): ComplaintAttachmentStore {
+    if (!this.attachments) {
+      throw new AppError(500, "ATTACHMENTS_NOT_CONFIGURED", "File attachments are not configured");
+    }
+    return this.attachments;
   }
 
   /** Assign (or reassign) a technician: OPEN/ASSIGNED → ASSIGNED. */
