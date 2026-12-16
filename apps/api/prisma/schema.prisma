@@ -127,6 +127,12 @@ enum ComplaintPriority {
   URGENT
 }
 
+enum AttendanceStatus {
+  PRESENT
+  ON_LEAVE
+  ABSENT
+}
+
 enum FeeInvoiceStatus {
   UNPAID
   PARTIALLY_PAID
@@ -186,6 +192,8 @@ model User {
   gatePasses           GatePass[]
   mealOptOuts          MealOptOut[]
   mealFeedbacks        MealFeedback[]
+  nightAttendance      NightAttendance[]
+  nightAttendanceMarked NightAttendance[] @relation("NightAttendanceMarker")
   complaintsFiled      Complaint[]    @relation("ComplaintStudent")
   complaintsAssigned   Complaint[]    @relation("ComplaintAssignee")
   feeInvoices          FeeInvoice[]   @relation("FeeInvoiceStudent")
@@ -248,6 +256,7 @@ model Floor {
   name        String?
   isActive    Boolean  @default(true)
   rooms       Room[]
+  nightAttendance NightAttendance[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -524,6 +533,24 @@ model Visitor {
 
   @@index([hostId, status])
   @@index([status, expectedAt])
+}
+
+model NightAttendance {
+  id        String           @id @default(uuid()) @db.Uuid
+  date      DateTime         @db.Date
+  floorId   String           @db.Uuid
+  floor     Floor            @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  studentId String           @db.Uuid
+  student   User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status    AttendanceStatus
+  markedById String          @db.Uuid
+  markedBy  User             @relation("NightAttendanceMarker", fields: [markedById], references: [id], onDelete: Restrict)
+  remarks   String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([date, floorId, studentId])
+  @@index([date, floorId, status])
 }
 
 model AuditLog {
