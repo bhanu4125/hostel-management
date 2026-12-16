@@ -104,6 +104,8 @@ enum ComplaintCategory {
   ELECTRICAL
   PLUMBING
   CLEANLINESS
+  HOUSEKEEPING
+  FURNITURE
   MESS
   NOISE
   INTERNET
@@ -112,6 +114,7 @@ enum ComplaintCategory {
 
 enum ComplaintStatus {
   OPEN
+  ASSIGNED
   IN_PROGRESS
   RESOLVED
   CLOSED
@@ -231,6 +234,7 @@ model Block {
   description String?
   isActive    Boolean  @default(true)
   floors      Floor[]
+  complaints  Complaint[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -435,6 +439,8 @@ model Complaint {
   student         User              @relation("ComplaintStudent", fields: [studentId], references: [id], onDelete: Cascade)
   roomId          String?           @db.Uuid
   room            Room?             @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  blockId         String?           @db.Uuid
+  block           Block?            @relation(fields: [blockId], references: [id], onDelete: SetNull)
   category        ComplaintCategory
   title           String
   description     String
