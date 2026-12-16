@@ -31,6 +31,9 @@ import { CurfewService } from "./modules/gatepasses/gatepasses.curfew-service.js
 import { PrismaMealFeedbackRepository } from "./modules/mess-feedback/mess-feedback.repository.js";
 import { createMealFeedbackRouter } from "./modules/mess-feedback/mess-feedback.routes.js";
 import { MealFeedbackService } from "./modules/mess-feedback/mess-feedback.service.js";
+import { PrismaVisitorsRepository } from "./modules/visitors/visitors.repository.js";
+import { createVisitorsRouter } from "./modules/visitors/visitors.routes.js";
+import { VisitorsService } from "./modules/visitors/visitors.service.js";
 import { PrismaFeePaymentsRepository } from "./modules/fee-invoices/fee-payments.repository.js";
 import { PrismaFeeInvoicesRepository } from "./modules/fee-invoices/fee-invoices.repository.js";
 import { createFeeInvoicesRouter } from "./modules/fee-invoices/fee-invoices.routes.js";
@@ -102,6 +105,13 @@ const allocationsService = new AllocationsService(
 const cacheStore = createKeyValueStore(env.REDIS_URL);
 const cacheService = new CacheService(cacheStore);
 const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
+const visitorsService = new VisitorsService(
+  new PrismaVisitorsRepository(prisma),
+  usersRepository,
+  usersRepository,
+  { allocations: allocationsRepository, rooms: roomsRepository },
+  auditService,
+);
 const feeInvoicesService = new FeeInvoicesService(
   new PrismaFeeInvoicesRepository(prisma),
   usersRepository,
@@ -200,6 +210,7 @@ const app = createApp({
     feeInvoicesService,
     authenticate(env.JWT_SECRET, repository),
   ),
+  visitorsRouter: createVisitorsRouter(visitorsService, authenticate(env.JWT_SECRET, repository)),
 });
 
 const server = app.listen(env.API_PORT, () => {
