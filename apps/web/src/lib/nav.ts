@@ -29,6 +29,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Complaints", href: "/dashboard/complaints", permission: "complaints:read" },
   { label: "Fees", href: "/dashboard/fees", permission: "fee-invoices:read" },
   { label: "Visitors", href: "/dashboard/visitors", permission: "visitors:read" },
+  { label: "Night Roll-Call", href: "/dashboard/rollcall", permission: "attendance:read" },
+  { label: "Notices", href: "/dashboard/notices", permission: "notices:read" },
   { label: "Audit Logs", href: "/dashboard/audit-logs", permission: "audit-logs:read" },
 ];
 
