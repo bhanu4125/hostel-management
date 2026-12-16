@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { success } from "@hms/shared";
 import { unauthorized } from "../../common/errors.js";
+import { CSRF_COOKIE, generateCsrfToken } from "../../middleware/csrf.js";
 import {
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
@@ -72,6 +73,15 @@ export class AuthController {
       `${REFRESH_COOKIE}=; Path=${REFRESH_COOKIE_PATH}; HttpOnly; SameSite=Lax; Max-Age=0`,
     );
     res.status(200).json(success({ loggedOut: true }));
+  };
+
+  getCsrfToken = async (_req: Request, res: Response): Promise<void> => {
+    const token = generateCsrfToken();
+    res.appendHeader(
+      "set-cookie",
+      `${CSRF_COOKIE}=${token}; Path=/; SameSite=Lax${process.env["NODE_ENV"] === "production" ? "; Secure" : ""}`,
+    );
+    res.status(200).json(success({ csrfToken: token }));
   };
 
   me = async (req: Request, res: Response): Promise<void> => {

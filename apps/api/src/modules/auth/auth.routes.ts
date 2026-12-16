@@ -48,6 +48,7 @@ export function createAuthRouter(
     validate({ body: logoutSchema }),
     asyncHandler(controller.logout),
   );
+  router.get("/csrf", asyncHandler(controller.getCsrfToken));
   router.get("/me", authenticate, asyncHandler(controller.me));
 
   return router;
