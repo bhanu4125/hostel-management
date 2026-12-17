@@ -41,6 +41,17 @@ export function createUsersRouter(service: UsersService, authenticate: RequestHa
     validate({ body: updateUserSchema }),
     asyncHandler(controller.updateOwnProfile),
   );
+  // Personal-data endpoints (any authenticated user, own record only) must
+  // precede `/:id` routes.
+  router.get("/me/data-export", authenticate, asyncHandler(controller.exportMyData));
+  router.delete("/me", authenticate, asyncHandler(controller.eraseMyAccount));
+  router.delete(
+    "/:id",
+    authenticate,
+    requirePermission("users:update"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.eraseUser),
+  );
   router.get(
     "/:id",
     authenticate,

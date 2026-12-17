@@ -28,6 +28,29 @@ export class UsersController {
     res.status(200).json(success(user));
   };
 
+  exportMyData = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    res.status(200).json(success(await this.service.exportMyData(req.user.id)));
+  };
+
+  eraseMyAccount = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    const user = await this.service.eraseAccount(
+      { id: req.user.id, role: req.user.role },
+      req.user.id,
+    );
+    res.status(200).json(success(user));
+  };
+
+  eraseUser = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw unauthorized();
+    const user = await this.service.eraseAccount(
+      { id: req.user.id, role: req.user.role },
+      req.params["id"] ?? "",
+    );
+    res.status(200).json(success(user));
+  };
+
   updateOwnProfile = async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw unauthorized();
     const user = await this.service.updateProfile(req.user.id, req.body as UpdateUserInput);
