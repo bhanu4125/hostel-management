@@ -74,6 +74,7 @@ packages/
 .github/workflows/     CI: lint + typecheck + vitest on PRs and main
 AGENTS.md              Operating rules (architecture, UI direction, PR workflow)
 ARCHITECTURE.md        System design and decision record
+DEPLOYMENT.md          Runbook: env vars, Docker Compose, production checklist
 PROMPTS.md             Prompt/decision log across all phases
 ```
 
