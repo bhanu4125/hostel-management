@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { I18nProvider } from "@/components/layout/I18nProvider";
 import { PwaRegister } from "@/components/layout/PwaRegister";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -18,7 +19,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-screen bg-surface text-ink">
         <PwaRegister />
-        <QueryProvider>{children}</QueryProvider>
+        <I18nProvider>
+          <QueryProvider>{children}</QueryProvider>
+        </I18nProvider>
       </body>
     </html>
   );

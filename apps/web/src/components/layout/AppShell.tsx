@@ -9,6 +9,8 @@ import { visibleNavItems, type NavItem } from "@/lib/nav";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Avatar } from "@/components/users/Avatar";
 import { ThemeToggle } from "./ThemeToggle";
+import { LanguageSwitcher } from "./LanguageSwitcher";
+import { useI18n } from "./I18nProvider";
 import { RoleBadge } from "./RoleBadge";
 
 export interface AppShellProps {
@@ -59,6 +61,7 @@ function NavList({
  * exactly the areas its API permissions allow.
  */
 export function AppShell({ user, children, onSignOut }: AppShellProps) {
+  const { t } = useI18n();
   const pathname = usePathname() ?? "";
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -148,6 +151,7 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
           </button>
           <p className="font-serif font-bold md:hidden">The Hostel Office</p>
           <div className="flex items-center gap-3">
+            <LanguageSwitcher />
             <ThemeToggle />
             <NotificationBell />
             <Avatar
@@ -163,7 +167,7 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
               onClick={handleSignOut}
               className="rounded-sm border border-hairline px-3 py-1.5 text-sm hover:bg-surface-secondary"
             >
-              Sign out
+              {t("signOut")}
             </button>
           </div>
         </header>
