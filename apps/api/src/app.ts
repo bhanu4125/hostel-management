@@ -34,6 +34,7 @@ export interface AppDependencies {
   filesRouter?: Router;
   exportsRouter?: Router;
   metricsRouter?: Router;
+  openApiRouter?: Router;
   /** Applied after the request logger so durations cover the full stack. */
   metricsMiddleware?: RequestHandler;
   /** Applied before feature routers so it can observe every mutation. */
@@ -77,6 +78,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use(healthRouter);
   app.use("/api/v1", healthRouter);
 
+  if (deps.openApiRouter) {
+    app.use("/api/v1", deps.openApiRouter);
+  }
   if (deps.authRouter) {
     app.use("/api/v1/auth", deps.authRouter);
   }

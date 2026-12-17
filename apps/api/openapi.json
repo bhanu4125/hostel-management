@@ -1,0 +1,804 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Hostel Management System API",
+    "version": "1.0.0",
+    "description": "Modular hostel management API: rooms & beds, allocations, complaints with SLA, mess, fees, gate passes, notices, notifications, files and analytics. Bearer access tokens + httpOnly refresh cookie; mutations from browsers require the double-submit CSRF token."
+  },
+  "servers": [{ "url": "http://localhost:4000/api/v1", "description": "Local development" }],
+  "tags": [
+    { "name": "Auth" },
+    { "name": "Users" },
+    { "name": "Complaints" },
+    { "name": "Notifications" },
+    { "name": "Files" },
+    { "name": "Exports" },
+    { "name": "System" }
+  ],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "security": [],
+        "summary": "Liveness/readiness probe",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Health" } }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Admin-only HTTP metrics snapshot",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "security": [],
+        "summary": "Register a student account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RegisterInput" } }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Created" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "security": [],
+        "summary": "Password login; returns tokens, or an MFA challenge when TOTP is enabled",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LoginInput" } }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/login/mfa": {
+      "post": {
+        "tags": ["Auth"],
+        "security": [],
+        "summary": "Complete login with the TOTP code for an MFA challenge",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["mfaToken", "code"],
+                "properties": {
+                  "mfaToken": { "type": "string" },
+                  "code": { "type": "string", "pattern": "^[0-9]{6}$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Auth"],
+        "security": [],
+        "summary": "Rotate the refresh-token cookie for a fresh access token",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Revoke the current refresh session",
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      }
+    },
+    "/auth/csrf": {
+      "get": {
+        "tags": ["Auth"],
+        "security": [],
+        "summary": "Fetch a CSRF token (also set as the hms_csrf cookie)",
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Current authenticated user",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiSuccess" },
+                    {
+                      "type": "object",
+                      "properties": { "data": { "$ref": "#/components/schemas/PublicUser" } }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Change password (revokes all refresh sessions)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["currentPassword", "newPassword"],
+                "properties": {
+                  "currentPassword": { "type": "string" },
+                  "newPassword": { "type": "string", "minLength": 10 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/mfa/setup": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Start TOTP enrollment (returns secret + otpauth URL)",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/auth/mfa/enable": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Enable TOTP after verifying a code",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code"],
+                "properties": { "code": { "type": "string", "pattern": "^[0-9]{6}$" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/mfa/disable": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Disable TOTP with password + code",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "List users (users:read; supports page/limit/search/role/isActive)",
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Paged" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "tags": ["Users"],
+        "summary": "Provision a user of any role (users:create)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateUserInput" } }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Created" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/users/import": {
+      "post": {
+        "tags": ["Users"],
+        "summary": "Bulk-import users from a CSV file upload (users:create)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": { "file": { "type": "string", "format": "binary" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "422": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/users/me/data-export": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Export the caller's personal data bundle (profile, complaints, notifications, files)",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/complaints": {
+      "get": {
+        "tags": ["Complaints"],
+        "summary": "List complaints (students see their own)",
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Paged" } }
+      },
+      "post": {
+        "tags": ["Complaints"],
+        "summary": "File a complaint",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateComplaintInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Created" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/complaints/trashed": {
+      "get": {
+        "tags": ["Complaints"],
+        "summary": "Staff-only trash listing of soft-deleted complaints",
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Paged" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/complaints/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": {
+        "tags": ["Complaints"],
+        "summary": "Get one complaint (with SLA evaluation)",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Complaints"],
+        "summary": "Soft-delete a complaint (staff)",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/complaints/{id}/restore": {
+      "post": {
+        "tags": ["Complaints"],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "summary": "Restore a soft-deleted complaint (warden/admin)",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/complaints/{id}/assign": {
+      "post": {
+        "tags": ["Complaints"],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "summary": "Assign a technician",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["assignedToId"],
+                "properties": { "assignedToId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/complaints/{id}/resolve": {
+      "post": {
+        "tags": ["Complaints"],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "summary": "Resolve with mandatory notes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["resolutionNotes"],
+                "properties": { "resolutionNotes": { "type": "string", "minLength": 3 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/complaints/{id}/attachments": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": {
+        "tags": ["Complaints"],
+        "summary": "List attachments",
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      },
+      "post": {
+        "tags": ["Complaints"],
+        "summary": "Upload an attachment photo/document (multipart)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": { "file": { "type": "string", "format": "binary" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Created" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/BadRequest" },
+          "415": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "My notification inbox (unreadOnly=true supported)",
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Paged" } }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "My unread notification count",
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "tags": ["Notifications"],
+        "summary": "Mark all my notifications read",
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      }
+    },
+    "/notifications/{id}/read": {
+      "patch": {
+        "tags": ["Notifications"],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "summary": "Mark one of my notifications read",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Ok" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/notifications/stream": {
+      "get": {
+        "tags": ["Notifications"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "SSE live stream (ready + notification events); token may be passed as ?accessToken=",
+        "responses": {
+          "200": {
+            "description": "text/event-stream",
+            "content": { "text/event-stream": { "schema": { "type": "string" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/files": {
+      "post": {
+        "tags": ["Files"],
+        "summary": "Upload a file (jpeg/png/webp/gif/pdf, ≤5MiB, multipart field 'file')",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "entityType": { "type": "string" },
+                  "entityId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Created" },
+          "413": { "$ref": "#/components/responses/BadRequest" },
+          "415": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/files/mine": {
+      "get": {
+        "tags": ["Files"],
+        "summary": "My stored files",
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Paged" } }
+      }
+    },
+    "/files/gallery": {
+      "get": {
+        "tags": ["Files"],
+        "summary": "Hostel photo wall (images only)",
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Paged" } }
+      }
+    },
+    "/files/avatar": {
+      "post": {
+        "tags": ["Files"],
+        "summary": "Set my avatar (jpeg/png/webp)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": { "file": { "type": "string", "format": "binary" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Created" },
+          "415": { "$ref": "#/components/responses/BadRequest" }
+        }
+      },
+      "delete": {
+        "tags": ["Files"],
+        "summary": "Remove my avatar",
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      }
+    },
+    "/files/{id}/content": {
+      "get": {
+        "tags": ["Files"],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "summary": "Download file bytes (owner, staff, or any user for gallery photos)",
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/exports/users": {
+      "get": {
+        "tags": ["Exports"],
+        "summary": "Download users as CSV (users:read, secrets excluded)",
+        "responses": {
+          "200": {
+            "description": "text/csv",
+            "content": { "text/csv": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/exports/complaints": {
+      "get": {
+        "tags": ["Exports"],
+        "summary": "Download complaints as CSV (status/category/priority filters)",
+        "responses": {
+          "200": {
+            "description": "text/csv",
+            "content": { "text/csv": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "parameters": {
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+      }
+    },
+    "responses": {
+      "Ok": {
+        "description": "OK",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ApiSuccess" } }
+        }
+      },
+      "Created": {
+        "description": "Created",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ApiSuccess" } }
+        }
+      },
+      "Paged": {
+        "description": "Paginated list",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                { "$ref": "#/components/schemas/ApiSuccess" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": {} },
+                    "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Validation failed",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Unauthorized": {
+        "description": "Authentication required or invalid",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Forbidden": {
+        "description": "Insufficient permission",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "NotFound": {
+        "description": "Not found",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      },
+      "Conflict": {
+        "description": "State conflict",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      }
+    },
+    "schemas": {
+      "ApiSuccess": {
+        "type": "object",
+        "required": ["success"],
+        "properties": {
+          "success": { "type": "boolean", "const": true },
+          "data": {},
+          "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": ["success", "error"],
+        "properties": {
+          "success": { "type": "boolean", "const": false },
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "details": {}
+            }
+          }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "total": { "type": "integer" },
+          "totalPages": { "type": "integer" },
+          "hasNextPage": { "type": "boolean" },
+          "hasPreviousPage": { "type": "boolean" }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string" },
+              "timestamp": { "type": "string", "format": "date-time" },
+              "uptimeSeconds": { "type": "number" }
+            }
+          }
+        }
+      },
+      "PublicUser": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string" },
+          "fullName": { "type": "string" },
+          "phone": { "type": ["string", "null"] },
+          "role": {
+            "type": "string",
+            "enum": ["STUDENT", "WARDEN", "CARETAKER", "MESS_MANAGER", "ACCOUNTANT", "ADMIN"]
+          },
+          "avatarFileId": { "type": ["string", "null"] }
+        }
+      },
+      "RegisterInput": {
+        "type": "object",
+        "required": ["fullName", "email", "password"],
+        "properties": {
+          "fullName": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 10 },
+          "phone": { "type": "string" }
+        }
+      },
+      "LoginInput": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string" }
+        }
+      },
+      "CreateUserInput": {
+        "type": "object",
+        "required": ["fullName", "email", "password", "role"],
+        "properties": {
+          "fullName": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 10 },
+          "phone": { "type": "string" },
+          "gender": { "type": "string", "enum": ["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] },
+          "role": {
+            "type": "string",
+            "enum": ["STUDENT", "WARDEN", "CARETAKER", "MESS_MANAGER", "ACCOUNTANT", "ADMIN"]
+          }
+        }
+      },
+      "CreateComplaintInput": {
+        "type": "object",
+        "required": ["category", "title", "description"],
+        "properties": {
+          "studentId": { "type": "string", "format": "uuid" },
+          "roomId": { "type": ["string", "null"], "format": "uuid" },
+          "blockId": { "type": ["string", "null"], "format": "uuid" },
+          "category": {
+            "type": "string",
+            "enum": [
+              "ELECTRICAL",
+              "PLUMBING",
+              "HOUSEKEEPING",
+              "FURNITURE",
+              "INTERNET",
+              "CLEANLINESS",
+              "MESS",
+              "NOISE",
+              "OTHER"
+            ]
+          },
+          "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+          "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+          "priority": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"],
+            "default": "MEDIUM"
+          }
+        }
+      }
+    }
+  }
+}
