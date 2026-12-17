@@ -54,6 +54,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use(helmet());
   app.use(
     cors({
+      // The web client sends credentials (refresh-token cookie), so the
+      // allow-listed origins must also be credentialed or browsers block it.
+      credentials: true,
       origin: deps.corsOrigins ?? ["http://localhost:3000"],
       methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
