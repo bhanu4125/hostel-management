@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { createOpenApiRouter } from "./modules/openapi/openapi.routes.js";
 import { MetricsService } from "./modules/metrics/metrics.service.js";
 import { createMetricsRouter } from "./modules/metrics/metrics.routes.js";
 import { CacheService } from "./cache/cache.service.js";
@@ -297,6 +298,7 @@ const app = createApp({
   filesRouter: createFilesRouter(filesService, authenticate(env.JWT_SECRET, repository)),
   exportsRouter: createExportsRouter(exportsService, authenticate(env.JWT_SECRET, repository)),
   metricsRouter: createMetricsRouter(metricsService, authenticate(env.JWT_SECRET, repository)),
+  openApiRouter: createOpenApiRouter(),
   metricsMiddleware: metricsService.middleware(),
 });
 
