@@ -60,4 +60,6 @@ export interface AssignAllocationInput {
 /** Hook fired after a bed is freed; the waitlist engine (PR #21) plugs in here. */
 export interface AllocationHooks {
   onBedVacated?: (bedId: string, actorId: string) => Promise<void>;
+  /** Fired after any successful allocation mutation so caches can be dropped. */
+  onAllocationsChanged?: () => Promise<void>;
 }

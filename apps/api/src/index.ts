@@ -124,6 +124,11 @@ const allocationsService = new AllocationsService(
   {
     onBedVacated: (bedId, actorId) =>
       waitlistService.promoteForVacatedBed(bedId, actorId).then(() => undefined),
+    // Deferred lookup: occupancy/analytics services are wired just below.
+    onAllocationsChanged: async () => {
+      await occupancyService.invalidate();
+      await executiveAnalyticsService.invalidate();
+    },
   },
 );
 
