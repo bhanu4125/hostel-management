@@ -56,6 +56,7 @@ export class AllocationsService {
       notes: input.notes ?? null,
     });
     await this.recordAudit(actorId, "CREATE", record, { studentId: student.id, bedId: bed.id });
+    await this.notifyAllocationsChanged();
     return record;
   }
 
@@ -66,6 +67,7 @@ export class AllocationsService {
   ): Promise<AllocationRecord> {
     const record = await this.finishAllocation(actorId, allocationId, input.endDate, "ENDED");
     await this.hooks.onBedVacated?.(record.bedId, actorId);
+    await this.notifyAllocationsChanged();
     return record;
   }
 
@@ -77,6 +79,7 @@ export class AllocationsService {
   ): Promise<AllocationRecord> {
     const record = await this.finishAllocation(actorId, allocationId, input.endDate, "CANCELLED");
     await this.hooks.onBedVacated?.(record.bedId, actorId);
+    await this.notifyAllocationsChanged();
     return record;
   }
 
@@ -101,6 +104,7 @@ export class AllocationsService {
       fromBedId: record.bedId,
       toBedId: target.id,
     });
+    await this.notifyAllocationsChanged();
     return updated;
   }
 
@@ -119,6 +123,15 @@ export class AllocationsService {
       ...(query.status ? { status: query.status } : {}),
     });
     return paginate(allocations, { page: query.page, limit: query.limit, total });
+  }
+
+  /** Best-effort cache invalidation: a cache outage never fails a mutation. */
+  private async notifyAllocationsChanged(): Promise<void> {
+    try {
+      await this.hooks.onAllocationsChanged?.();
+    } catch (error) {
+      console.error("Allocation cache invalidation failed", error);
+    }
   }
 
   private async finishAllocation(

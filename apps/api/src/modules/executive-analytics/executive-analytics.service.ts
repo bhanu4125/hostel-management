@@ -18,6 +18,11 @@ export class ExecutiveAnalyticsService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
+  /** Drop every cached overview window (mutation modules call this). */
+  async invalidate(): Promise<void> {
+    await this.cache.invalidatePrefix("analytics:");
+  }
+
   async getOverview(days: number, options: { refresh?: boolean } = {}): Promise<ExecutiveOverview> {
     const key = `analytics:overview:${days}`;
     if (options.refresh) await this.cache.invalidate(key);
