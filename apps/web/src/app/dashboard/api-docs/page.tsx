@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ApiReference, type OpenApiDoc } from "@/components/api-docs/ApiReference";
 import { RoleGuard } from "@/components/layout/RoleGuard";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { apiClient, type AuthUser } from "@/lib/api-client";
 
 /** API reference: renders the live OpenAPI document served by the API. */
@@ -22,9 +23,10 @@ export default function ApiDocsPage() {
   return (
     <RoleGuard user={me} permission="dashboard:read">
       {specQuery.isError ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          Could not load the API reference. Please try again.
-        </p>
+        <ErrorState
+          message="Could not load the API reference. Please try again."
+          onRetry={() => void specQuery.refetch()}
+        />
       ) : (
         <ApiReference spec={specQuery.data ?? null} isLoading={specQuery.isLoading} />
       )}

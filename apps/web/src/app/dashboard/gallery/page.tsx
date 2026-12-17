@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hasPermission } from "@hms/shared";
 import { GalleryGrid, type GalleryPhoto } from "@/components/gallery/GalleryGrid";
 import { RoleGuard } from "@/components/layout/RoleGuard";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { apiClient, type AuthUser } from "@/lib/api-client";
 
 /** Hostel photo wall: everyone browses; wardens/admins curate (API-enforced). */
@@ -52,9 +53,10 @@ export default function GalleryPage() {
           </p>
         </div>
         {galleryQuery.isError ? (
-          <p role="alert" className="text-sm font-medium text-danger">
-            Could not load the gallery. Please try again.
-          </p>
+          <ErrorState
+            message="Could not load the gallery. Please try again."
+            onRetry={() => void galleryQuery.refetch()}
+          />
         ) : (
           <GalleryGrid
             photos={galleryQuery.data ?? []}
