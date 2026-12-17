@@ -457,8 +457,20 @@ export class ComplaintsService {
   async getBreaches(actor: Actor): Promise<ComplaintView[]> {
     const now = this.now();
     const statuses = ["OPEN", "ASSIGNED", "IN_PROGRESS"] as const;
+    // Drain each status in API-sized pages (the 100-row cap applies to the
+    // repository port contract; never pull an unbounded page).
     const scans = await Promise.all(
-      statuses.map((status) => this.repository.list({ page: 1, limit: 10_000, status })),
+      statuses.map(async (status) => {
+        const collected: ComplaintRecord[] = [];
+        let page = 1;
+        for (;;) {
+          const result = await this.repository.list({ page, limit: 100, status });
+          collected.push(...result.complaints);
+          if (result.complaints.length === 0 || collected.length >= result.total) break;
+          page += 1;
+        }
+        return { complaints: collected };
+      }),
     );
     return scans
       .flatMap((s) => s.complaints)
