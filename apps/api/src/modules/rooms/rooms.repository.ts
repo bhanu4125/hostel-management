@@ -30,6 +30,8 @@ export interface RoomsRepository {
     patch: UpdateRoomInput & { capacity?: number },
   ): Promise<RoomRecord | null>;
   countBeds(roomId: string): Promise<BedCounts>;
+  /** Batch variant for list views: one grouped query for many rooms. */
+  countBedsByRoomIds(roomIds: string[]): Promise<Map<string, BedCounts>>;
   createBed(input: CreateBedInput): Promise<BedRecord>;
   findBedById(id: string): Promise<BedRecord | null>;
   findBedByNumber(roomId: string, bedNumber: string): Promise<BedRecord | null>;
@@ -126,6 +128,18 @@ export class InMemoryRoomsRepository implements RoomsRepository {
   async countBeds(roomId: string): Promise<BedCounts> {
     const roomBeds = [...this.beds.values()].filter((b) => b.roomId === roomId && b.isActive);
     return roomBeds.length === 0 ? emptyBedCounts() : countBeds(roomBeds);
+  }
+
+  async countBedsByRoomIds(roomIds: string[]): Promise<Map<string, BedCounts>> {
+    const wanted = new Set(roomIds);
+    const grouped = new Map<string, BedRecord[]>();
+    for (const bed of this.beds.values()) {
+      if (!bed.isActive || !wanted.has(bed.roomId)) continue;
+      const list = grouped.get(bed.roomId) ?? [];
+      list.push(bed);
+      grouped.set(bed.roomId, list);
+    }
+    return new Map(roomIds.map((id) => [id, countBeds(grouped.get(id) ?? [])]));
   }
 
   async createBed(input: CreateBedInput): Promise<BedRecord> {
@@ -275,6 +289,27 @@ export class PrismaRoomsRepository implements RoomsRepository {
       this.prisma.bed.count({ where: { roomId, isActive: true, status: "MAINTENANCE" } }),
     ]);
     return { total, vacant, occupied, reserved, maintenance };
+  }
+
+  async countBedsByRoomIds(roomIds: string[]): Promise<Map<string, BedCounts>> {
+    const result = new Map(roomIds.map((id) => [id, emptyBedCounts()]));
+    if (roomIds.length === 0) return result;
+    const grouped = await this.prisma.bed.groupBy({
+      by: ["roomId", "status"],
+      where: { roomId: { in: roomIds }, isActive: true },
+      _count: { _all: true },
+    });
+    for (const row of grouped) {
+      const counts = result.get(row.roomId) ?? emptyBedCounts();
+      const n = row._count._all;
+      counts.total += n;
+      if (row.status === "VACANT") counts.vacant += n;
+      else if (row.status === "OCCUPIED") counts.occupied += n;
+      else if (row.status === "RESERVED") counts.reserved += n;
+      else counts.maintenance += n;
+      result.set(row.roomId, counts);
+    }
+    return result;
   }
 
   async createBed(input: CreateBedInput): Promise<BedRecord> {

@@ -39,7 +39,19 @@ export class BlocksService {
       ...(query.search ? { search: query.search } : {}),
       ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
     });
-    const views = await Promise.all(blocks.map((block) => this.toView(block)));
+    // Batch capacities: constant queries for the page (was per-block N+1).
+    const capacities = await this.repository.getBlockCapacities(blocks.map((b) => b.id));
+    const views = blocks.map((block) =>
+      toBlockView(
+        block,
+        capacities.get(block.id) ?? {
+          floorCount: 0,
+          roomCount: 0,
+          bedCount: 0,
+          occupiedBedCount: 0,
+        },
+      ),
+    );
     return paginate(views, { page: query.page, limit: query.limit, total });
   }
 
@@ -92,7 +104,13 @@ export class BlocksService {
       blockId,
       ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
     });
-    const views = await Promise.all(floors.map((floor) => this.toFloorView(floor)));
+    const capacities = await this.repository.getFloorCapacities(floors.map((f) => f.id));
+    const views = floors.map((floor) =>
+      toFloorView(
+        floor,
+        capacities.get(floor.id) ?? { roomCount: 0, bedCount: 0, occupiedBedCount: 0 },
+      ),
+    );
     return paginate(views, { page: query.page, limit: query.limit, total });
   }
 

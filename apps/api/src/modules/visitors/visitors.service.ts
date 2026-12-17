@@ -14,9 +14,7 @@ import type {
 import type { ListVisitorsQuery } from "./visitors.validator.js";
 
 export interface VisitorUserLookup {
-  findUserById(
-    id: string,
-  ): Promise<{
+  findUserById(id: string): Promise<{
     id: string;
     fullName: string;
     email: string;
@@ -101,7 +99,20 @@ export class VisitorsService {
       ...(query.from ? { from: new Date(query.from) } : {}),
       ...(query.to ? { to: new Date(query.to) } : {}),
     });
-    const views = await Promise.all(visitors.map((v) => this.toView(v)));
+    // Dedupe host lookups within the page (many visitors share one host).
+    const hostCache = new Map<string, Promise<{ fullName: string; email: string } | undefined>>();
+    const views = await Promise.all(
+      visitors.map(async (v) => {
+        let cached = hostCache.get(v.hostId);
+        if (!cached) {
+          cached = this.users
+            .findUserById(v.hostId)
+            .then((host) => (host ? { fullName: host.fullName, email: host.email } : undefined));
+          hostCache.set(v.hostId, cached);
+        }
+        return this.toView(v, await cached);
+      }),
+    );
     return paginate(views, { page: query.page, limit: query.limit, total });
   }
 

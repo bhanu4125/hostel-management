@@ -1,9 +1,9 @@
 import { paginate } from "@hms/shared";
 import { conflict, notFound, validationError } from "../../common/errors.js";
 import type { BlocksRepository } from "../blocks/blocks.repository.js";
-import { resolveCapacity, toRoomView } from "./rooms.capacity.js";
+import { emptyBedCounts, resolveCapacity, toRoomView } from "./rooms.capacity.js";
 import type { RoomsRepository } from "./rooms.repository.js";
-import type { BedRecord, RoomRecord, RoomView } from "./rooms.types.js";
+import type { BedCounts, BedRecord, RoomRecord, RoomView } from "./rooms.types.js";
 import type {
   CreateBedInput,
   CreateRoomInput,
@@ -59,7 +59,9 @@ export class RoomsService {
       ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
       ...(query.search ? { search: query.search } : {}),
     });
-    const views = await Promise.all(rooms.map((room) => this.toView(room)));
+    // One grouped bed-count query for the whole page (was N+1 per room).
+    const bedCounts = await this.rooms.countBedsByRoomIds(rooms.map((r) => r.id));
+    const views = rooms.map((room) => toRoomView(room, bedCounts.get(room.id) ?? emptyBedCounts()));
     return paginate(views, { page: query.page, limit: query.limit, total });
   }
 
@@ -225,7 +227,7 @@ export class RoomsService {
     return bed;
   }
 
-  private async toView(room: RoomRecord): Promise<RoomView> {
-    return toRoomView(room, await this.rooms.countBeds(room.id));
+  private async toView(room: RoomRecord, knownCounts?: BedCounts): Promise<RoomView> {
+    return toRoomView(room, knownCounts ?? (await this.rooms.countBeds(room.id)));
   }
 }
