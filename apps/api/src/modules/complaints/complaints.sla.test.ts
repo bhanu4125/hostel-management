@@ -30,6 +30,7 @@ function ticket(overrides: Partial<ComplaintRecord>): ComplaintRecord {
     resolutionNotes: null,
     resolvedAt: null,
     closedAt: null,
+    deletedAt: null,
     createdAt: CREATED,
     updatedAt: CREATED,
     ...overrides,

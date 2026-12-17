@@ -27,6 +27,7 @@ export interface ComplaintRecord {
   resolutionNotes: string | null;
   resolvedAt: Date | null;
   closedAt: Date | null;
+  deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
