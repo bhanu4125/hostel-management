@@ -3,6 +3,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hasPermission } from "@hms/shared";
 import { RoleGuard } from "@/components/layout/RoleGuard";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { apiClient, type AuthUser } from "@/lib/api-client";
 import { AllocationsAdmin } from "@/components/allocations/AllocationsAdmin";
 import type {
@@ -188,28 +189,35 @@ export default function AllocationsPage() {
 
   return (
     <RoleGuard user={me} permission="allocations:read">
-      <AllocationsAdmin
-        allocations={allocations}
-        students={students}
-        vacantBeds={vacantBeds}
-        waitlist={waitlist}
-        swaps={swaps}
-        currentUserId={me?.id ?? ""}
-        currentUserRole={me?.role ?? ""}
-        canAllocate={me ? hasPermission(me.role, "allocations:create") : false}
-        canReviewSwaps={me ? hasPermission(me.role, "room-swaps:approve") : false}
-        isLoading={allocationsQuery.isLoading}
-        onAssign={(values) => assignMutation.mutate(values)}
-        onVacate={(allocation) => vacateMutation.mutate(allocation)}
-        onTransfer={(allocation, newBedId) => transferMutation.mutate({ allocation, newBedId })}
-        onJoinWaitlist={(values) => joinWaitlistMutation.mutate(values)}
-        onCancelWaitlist={(entry) => cancelWaitlistMutation.mutate(entry)}
-        onSubmitSwap={(values) => submitSwapMutation.mutate(values)}
-        onAcceptSwap={(swap) => acceptSwapMutation.mutate(swap)}
-        onCancelSwap={(swap) => cancelSwapMutation.mutate(swap)}
-        onApproveSwap={(swap) => approveSwapMutation.mutate(swap)}
-        onRejectSwap={(swap, reason) => rejectSwapMutation.mutate({ swap, reason })}
-      />
+      {allocationsQuery.isError ? (
+        <ErrorState
+          message="Could not load allocations. Please try again."
+          onRetry={() => void allocationsQuery.refetch()}
+        />
+      ) : (
+        <AllocationsAdmin
+          allocations={allocations}
+          students={students}
+          vacantBeds={vacantBeds}
+          waitlist={waitlist}
+          swaps={swaps}
+          currentUserId={me?.id ?? ""}
+          currentUserRole={me?.role ?? ""}
+          canAllocate={me ? hasPermission(me.role, "allocations:create") : false}
+          canReviewSwaps={me ? hasPermission(me.role, "room-swaps:approve") : false}
+          isLoading={allocationsQuery.isLoading}
+          onAssign={(values) => assignMutation.mutate(values)}
+          onVacate={(allocation) => vacateMutation.mutate(allocation)}
+          onTransfer={(allocation, newBedId) => transferMutation.mutate({ allocation, newBedId })}
+          onJoinWaitlist={(values) => joinWaitlistMutation.mutate(values)}
+          onCancelWaitlist={(entry) => cancelWaitlistMutation.mutate(entry)}
+          onSubmitSwap={(values) => submitSwapMutation.mutate(values)}
+          onAcceptSwap={(swap) => acceptSwapMutation.mutate(swap)}
+          onCancelSwap={(swap) => cancelSwapMutation.mutate(swap)}
+          onApproveSwap={(swap) => approveSwapMutation.mutate(swap)}
+          onRejectSwap={(swap, reason) => rejectSwapMutation.mutate({ swap, reason })}
+        />
+      )}
     </RoleGuard>
   );
 }

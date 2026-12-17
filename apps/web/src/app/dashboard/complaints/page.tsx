@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import { RoleGuard } from "@/components/layout/RoleGuard";
 import { apiClient, type AuthUser } from "@/lib/api-client";
 import { StudentComplaints } from "@/components/complaints/StudentComplaints";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { LoadingState } from "@/components/ui/LoadingState";
 import type { TicketFormValues } from "@/components/complaints/TicketForm";
 import type { ComplaintView } from "@/components/complaints/complaint-types";
 
@@ -67,9 +69,12 @@ export default function ComplaintsPage() {
   return (
     <RoleGuard user={me} permission="complaints:read">
       {complaintsQuery.isError ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          Could not load your complaints.
-        </p>
+        <ErrorState
+          message="Could not load your complaints. Please try again."
+          onRetry={() => void complaintsQuery.refetch()}
+        />
+      ) : complaintsQuery.isLoading ? (
+        <LoadingState label="Loading your complaints…" />
       ) : (
         <StudentComplaints
           complaints={complaints}

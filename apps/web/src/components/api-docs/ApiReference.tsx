@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 export interface OpenApiOperation {
   summary?: string;
@@ -111,9 +112,10 @@ export function ApiReference({ spec, isLoading = false }: ApiReferenceProps) {
       </label>
 
       {endpointCount === 0 ? (
-        <p className="rounded-sm border border-dashed border-hairline px-4 py-8 text-center text-sm text-ink-muted">
-          No endpoints match “{filter}”.
-        </p>
+        <EmptyState
+          title={`No endpoints match “${filter}”`}
+          description="Try a different search term."
+        />
       ) : null}
 
       {groups.map((group) => (
