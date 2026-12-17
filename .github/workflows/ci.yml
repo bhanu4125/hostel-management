@@ -69,6 +69,9 @@ jobs:
       - name: Build web app
         run: pnpm --filter @hms/web run build
 
+      - name: Check bundle budget
+        run: pnpm --filter @hms/web run bundle:check
+
   e2e:
     name: Playwright smoke
     runs-on: ubuntu-latest

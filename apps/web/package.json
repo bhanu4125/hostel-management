@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "bundle:check": "node scripts/check-bundle.mjs",
     "e2e": "playwright test",
     "start": "next start",
     "typecheck": "tsc --noEmit -p tsconfig.json",
