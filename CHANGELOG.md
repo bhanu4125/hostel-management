@@ -4,7 +4,7 @@ All notable changes to the Hostel Management System are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project aims to follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] — 2026-12-17
 
 ### Added
 
@@ -61,9 +61,9 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   Playwright smoke + axe accessibility audits against the seeded stack.
   (PRs #87–#89, #94, #100)
 
-## [1.0.0] — scope of the first release
+### Release scope
 
-The 1.0.0 release consolidates Phases 1–4 and the finalization batches:
+Phases 1–4 and the finalization batches consolidated in 1.0.0:
 
 - **Residency** — blocks/floors/rooms/beds, allocations with waitlist
   promotion, room swaps, occupancy heatmap.
