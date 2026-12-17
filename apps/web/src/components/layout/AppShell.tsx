@@ -11,6 +11,7 @@ import { Avatar } from "@/components/users/Avatar";
 import { ThemeToggle } from "./ThemeToggle";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useI18n } from "./I18nProvider";
+import { CommandPalette } from "./CommandPalette";
 import { RoleBadge } from "./RoleBadge";
 
 export interface AppShellProps {
@@ -151,6 +152,7 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
           </button>
           <p className="font-serif font-bold md:hidden">The Hostel Office</p>
           <div className="flex items-center gap-3">
+            <CommandPalette items={items} onNavigate={(href) => router.push(href)} />
             <LanguageSwitcher />
             <ThemeToggle />
             <NotificationBell />
