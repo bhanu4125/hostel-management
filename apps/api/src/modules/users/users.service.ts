@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { paginate, type Role } from "@hms/shared";
 import { toAdminUserView, type AdminUserView, type UserRecord } from "./users.types.js";
 import { hashPassword } from "../auth/auth.security.js";
-import { conflict, forbidden, notFound } from "../../common/errors.js";
+import { conflict, forbidden, notFound, validationError } from "../../common/errors.js";
 import type {
   ComplaintListQuery,
   ComplaintListResult,
@@ -11,7 +11,16 @@ import type {
 import type { NotificationRecord } from "../notifications/notifications.types.js";
 import type { StoredFileRecord } from "../files/files.types.js";
 import type { UsersRepository } from "./users.repository.js";
+import { createUserSchema } from "./users.validator.js";
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from "./users.validator.js";
+
+export interface ImportUsersResult {
+  total: number;
+  created: AdminUserView[];
+  failed: Array<{ row: number; email: string | null; errors: string[] }>;
+}
+
+export const MAX_IMPORT_ROWS = 1000;
 
 /** Optional cross-module read sources for the personal-data export bundle. */
 export interface StudentDataSources {
@@ -72,6 +81,54 @@ export class UsersService {
       role: input.role,
     });
     return toAdminUserView(user);
+  }
+
+  /**
+   * Bulk CSV import with per-row reporting: valid rows are created even if
+   * neighbours fail (duplicate email, bad role …). Missing passwords get a
+   * random temporary one; missing roles default to STUDENT.
+   */
+  async importUsers(rows: Array<Record<string, string>>): Promise<ImportUsersResult> {
+    if (rows.length > MAX_IMPORT_ROWS) {
+      throw validationError(`Import is limited to ${MAX_IMPORT_ROWS} rows at a time`);
+    }
+    const created: AdminUserView[] = [];
+    const failed: ImportUsersResult["failed"] = [];
+
+    for (const [index, row] of rows.entries()) {
+      const rowNumber = index + 2; // header is line 1
+      const email = row["email"]?.trim() ? row["email"].trim() : null;
+      const candidate = {
+        fullName: row["fullName"] ?? "",
+        email: email ?? "",
+        phone: row["phone"]?.trim() ? row["phone"].trim() : undefined,
+        gender: row["gender"]?.trim() ? row["gender"].trim() : undefined,
+        role: row["role"]?.trim() ? row["role"].trim() : "STUDENT",
+        password: row["password"]?.trim()
+          ? row["password"].trim()
+          : `Temp!${randomUUID().slice(0, 8)}99`,
+      };
+      const parsed = createUserSchema.safeParse(candidate);
+      if (!parsed.success) {
+        failed.push({
+          row: rowNumber,
+          email,
+          errors: parsed.error.issues.map((issue) => issue.message),
+        });
+        continue;
+      }
+      try {
+        created.push(await this.createUser(parsed.data));
+      } catch (error) {
+        failed.push({
+          row: rowNumber,
+          email,
+          errors: [error instanceof Error ? error.message : "Could not create user"],
+        });
+      }
+    }
+
+    return { total: rows.length, created, failed };
   }
 
   async listUsers(query: ListUsersQuery) {

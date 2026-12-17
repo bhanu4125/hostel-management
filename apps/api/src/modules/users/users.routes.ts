@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { idParamSchema } from "@hms/shared";
 import { requirePermission } from "../../middleware/rbac.js";
 import { asyncHandler, validate } from "../../middleware/validate.js";
+import { uploadSingleFile } from "../files/files.routes.js";
 import { UsersController } from "./users.controller.js";
 import type { UsersService } from "./users.service.js";
 import {
@@ -27,6 +28,13 @@ export function createUsersRouter(service: UsersService, authenticate: RequestHa
     requirePermission("users:create"),
     validate({ body: createUserSchema }),
     asyncHandler(controller.createUser),
+  );
+  router.post(
+    "/import",
+    authenticate,
+    requirePermission("users:create"),
+    uploadSingleFile,
+    asyncHandler(controller.importUsers),
   );
   router.get(
     "/",
