@@ -3,6 +3,59 @@
 Major architectural decisions and prompt iterations, per AGENTS.md rule 6.
 Newest entries first within each phase.
 
+## Phase 4 finalization batches A–H (PRs #64–102)
+
+### Prompt
+
+> Build according to the Batch A–H plan (40 PRs, #64–103): auth hardening,
+> notifications, files/media, data portability, performance, observability
+> & CI, deployment/docs, and a final polish wave — each as its own
+> sequential atomic PR with local verification.
+
+### Execution notes & decisions
+
+- **Batch A (auth, #64–68):** refresh tokens moved to the `hms_refresh`
+  httpOnly cookie with double-submit CSRF; TOTP MFA implemented with
+  `node:crypto` only (RFC 6238) — login returns a short-lived signed
+  challenge instead of tokens until the second factor verifies.
+- **Batch B (notifications, #69–73):** one `notify()` entry point emits to
+  a persisted inbox, an in-process emitter (SSE stream), and the email
+  outbox; complaint transitions call it best-effort so notifications can
+  never fail the originating operation.
+- **Batch C (files, #74–77):** a `FileStorage` port (in-memory + local
+  disk) separates binaries from metadata; one generic `entityType`/
+  `entityId` link powers avatars, complaint attachments and the gallery;
+  gallery uploads are curator-restricted in the service, not the route.
+- **Batch D (data, #78–81):** CSV export/import share one parser/builder
+  with formula-injection guards; erasure anonymizes in place to keep
+  relational history intact; complaint deletion became soft-delete with
+  trash/restore rather than row destruction.
+- **Batch E (perf, #82–85):** Prisma adapter contract tests pin query
+  shapes without a live DB in unit CI; per-row capacity queries replaced
+  with grouped batch queries; allocation mutations invalidate occupancy
+  and analytics caches via the existing allocation-hooks seam.
+- **Batch F (observability/CI, #86–89):** in-process metrics (no new
+  deps); CI gained coverage gates set just below measured baselines,
+  a real Postgres migration-apply check, a bundle budget, and a
+  Playwright + axe job against the seeded stack — which immediately
+  found (and we fixed) a missing CORS `credentials: true`.
+- **Batch G (docs/deploy, #90–93):** hand-authored OpenAPI 3.1 served at
+  `/api/v1/openapi.json` and rendered in-app so docs cannot drift from
+  the served contract; Compose stack verified locally end-to-end.
+- **Batch H (polish, #94–103):** controller coverage driven by the
+  per-file coverage summary (executive 0%→100%, blocks 41%→100%);
+  dark mode via CSS-variable palette overrides (zero per-component
+  `dark:` classes); PWA shell with network-only API traffic; i18n as a
+  typed catalog with English fallback; bundle budget measured from the
+  Next build manifest and enforced in CI.
+
+### Verification at end of Batch H
+
+- PRs #64–#102 merged sequentially, each green on lint/typecheck/vitest
+  (plus `next build` on web PRs and the Playwright job throughout).
+- Suite at PR #100: 564 tests (api 362, web 185, shared 17); coverage
+  gates api ≥75%, web ≥88%, shared ≥95% lines.
+
 ## Phase 4 — Finalization (2026-12-16)
 
 ### Prompt
