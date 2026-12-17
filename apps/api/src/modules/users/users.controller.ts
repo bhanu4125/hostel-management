@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { success } from "@hms/shared";
-import { unauthorized } from "../../common/errors.js";
+import { unauthorized, validationError } from "../../common/errors.js";
+import { parseCsvRows } from "../exports/csv.js";
 import type { UsersService } from "./users.service.js";
 import type {
   AssignRoleInput,
@@ -16,6 +17,22 @@ export class UsersController {
   createUser = async (req: Request, res: Response): Promise<void> => {
     const user = await this.service.createUser(req.body as CreateUserInput);
     res.status(201).json(success(user));
+  };
+
+  importUsers = async (req: Request, res: Response): Promise<void> => {
+    const file = (
+      req as Request & {
+        file?: { originalname: string; mimetype: string; buffer: Buffer };
+      }
+    ).file;
+    if (!file) throw validationError('A CSV file upload named "file" is required');
+    let rows: Array<Record<string, string>>;
+    try {
+      rows = parseCsvRows(file.buffer.toString("utf8"));
+    } catch {
+      throw validationError("The uploaded file is not valid CSV");
+    }
+    res.status(200).json(success(await this.service.importUsers(rows)));
   };
 
   listUsers = async (req: Request, res: Response): Promise<void> => {
