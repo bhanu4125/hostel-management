@@ -193,5 +193,11 @@ Phases 1–4 landed as 63 sequential PRs: foundations & auth (#1–#17),
 inventory/allocations/waitlist/swaps/occupancy (#18–#27), gate passes & QR
 (#28–#35), mess & dining (#36–#42), maintenance SLA (#43–#48), fees/visitors/
 roll-call/notices (#49–#56), and finalization — executive analytics, audit
-viewer, hardening, coverage and docs (#57–#63). See [PROMPTS.md](PROMPTS.md)
-for the per-phase decision log.
+viewer, hardening, coverage and docs (#57–#63). The finalization batches
+A–H (#64–#102) added cookie-session auth hardening + TOTP MFA, notifications
+with SSE and an email outbox, file storage/avatars/attachments/gallery, CSV
+export/import and privacy erasure, soft-delete restore, batch-query perf
+work, metrics, Docker Compose deployment, the OpenAPI spec + in-app API
+reference, dark mode, the PWA shell, i18n, and a command palette — released
+as **v1.0.0** (2026-12-17). See [PROMPTS.md](PROMPTS.md) for the per-phase
+decision log and [DEPLOYMENT.md](DEPLOYMENT.md) to run the stack.

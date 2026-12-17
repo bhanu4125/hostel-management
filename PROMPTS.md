@@ -55,6 +55,15 @@ Newest entries first within each phase.
   (plus `next build` on web PRs and the Playwright job throughout).
 - Suite at PR #100: 564 tests (api 362, web 185, shared 17); coverage
   gates api ≥75%, web ≥88%, shared ≥95% lines.
+- **Final verification (PR #103):** full local pass — lint, typecheck,
+  `test:coverage` (api 83.1%, web 93.9%, shared 99.5% lines), web build +
+  bundle budget, and a live Docker Compose smoke (fresh Postgres →
+  migrations on boot → seed behind the production guard → real admin
+  login). The smoke caught one runbook inaccuracy (compose seed needs
+  `ALLOW_DESTRUCTIVE_SEED=true`), fixed in the same PR.
+- **Release:** v1.0.0 tagged on the PR #102 merge commit. Totals at
+  release: 102 merged PRs, 225 commits, ~43.4k source+test lines
+  (28.4k source / 15.1k test across api, web, shared).
 
 ## Phase 4 — Finalization (2026-12-16)
 
