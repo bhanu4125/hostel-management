@@ -24,6 +24,10 @@ export interface UsersRepository {
   countActiveAdmins(excludingUserId?: string): Promise<number>;
   getAvatarFileId(userId: string): Promise<string | null>;
   setAvatarFileId(userId: string, fileId: string | null): Promise<void>;
+  anonymizeUser(
+    id: string,
+    replacement: { email: string; fullName: string; passwordHash: string },
+  ): Promise<UserRecord | null>;
 }
 
 function matchesSearch(user: UserRecord, search: string): boolean {
@@ -117,6 +121,23 @@ export class InMemoryUsersRepository implements UsersRepository {
   async setAvatarFileId(userId: string, fileId: string | null): Promise<void> {
     const user = this.users.get(userId);
     if (user) user.avatarFileId = fileId;
+  }
+
+  async anonymizeUser(
+    id: string,
+    replacement: { email: string; fullName: string; passwordHash: string },
+  ): Promise<UserRecord | null> {
+    const user = this.users.get(id);
+    if (!user) return null;
+    user.email = replacement.email;
+    user.fullName = replacement.fullName;
+    user.passwordHash = replacement.passwordHash;
+    user.phone = null;
+    user.totpSecret = null;
+    user.totpEnabled = false;
+    user.avatarFileId = null;
+    user.isActive = false;
+    return { ...user };
   }
 }
 
@@ -250,6 +271,29 @@ export class PrismaUsersRepository implements UsersRepository {
 
   async setAvatarFileId(userId: string, fileId: string | null): Promise<void> {
     await this.prisma.user.update({ where: { id: userId }, data: { avatarFileId: fileId } });
+  }
+
+  async anonymizeUser(
+    id: string,
+    replacement: { email: string; fullName: string; passwordHash: string },
+  ): Promise<UserRecord | null> {
+    const existing = await this.prisma.user.findUnique({ where: { id } });
+    if (!existing) return null;
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        email: replacement.email,
+        fullName: replacement.fullName,
+        passwordHash: replacement.passwordHash,
+        phone: null,
+        totpSecret: null,
+        totpEnabled: false,
+        avatarFileId: null,
+        isActive: false,
+      },
+      include: { role: true },
+    });
+    return toUserRecord(updated);
   }
 
   async countActiveAdmins(excludingUserId?: string): Promise<number> {

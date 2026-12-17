@@ -1,9 +1,47 @@
+import { randomUUID } from "node:crypto";
 import { paginate, type Role } from "@hms/shared";
 import { toAdminUserView, type AdminUserView, type UserRecord } from "./users.types.js";
 import { hashPassword } from "../auth/auth.security.js";
 import { conflict, forbidden, notFound } from "../../common/errors.js";
+import type {
+  ComplaintListQuery,
+  ComplaintListResult,
+  ComplaintRecord,
+} from "../complaints/complaints.types.js";
+import type { NotificationRecord } from "../notifications/notifications.types.js";
+import type { StoredFileRecord } from "../files/files.types.js";
 import type { UsersRepository } from "./users.repository.js";
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from "./users.validator.js";
+
+/** Optional cross-module read sources for the personal-data export bundle. */
+export interface StudentDataSources {
+  complaints?: {
+    list(query: ComplaintListQuery): Promise<ComplaintListResult>;
+  };
+  notifications?: {
+    listByUser(
+      userId: string,
+      query: { page: number; limit: number },
+    ): Promise<{ notifications: NotificationRecord[]; total: number }>;
+  };
+  files?: {
+    listByOwner(
+      userId: string,
+      page: number,
+      limit: number,
+    ): Promise<{ files: StoredFileRecord[]; total: number }>;
+  };
+}
+
+export interface StudentDataExport {
+  exportedAt: string;
+  profile: AdminUserView;
+  complaints: ComplaintRecord[];
+  notifications: NotificationRecord[];
+  files: Array<Omit<StoredFileRecord, "storageKey" | "ownerId">>;
+}
+
+const EXPORT_PAGE_LIMIT = 100;
 
 /**
  * User administration: admin provisioning of any role, filtered listing,
@@ -15,7 +53,10 @@ import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from "./users.v
  *    so the system can never be left without an administrator.
  */
 export class UsersService {
-  constructor(private readonly repository: UsersRepository) {}
+  constructor(
+    private readonly repository: UsersRepository,
+    private readonly dataSources: StudentDataSources = {},
+  ) {}
 
   async createUser(input: CreateUserInput): Promise<AdminUserView> {
     const existing = await this.repository.findUserByEmail(input.email);
@@ -83,6 +124,100 @@ export class UsersService {
       await this.assertNotLastActiveAdmin(target);
     }
     const updated = await this.repository.updateUser(targetId, { isActive });
+    if (!updated) throw notFound("User");
+    return toAdminUserView(updated);
+  }
+
+  /**
+   * Personal-data export (privacy right of access): the caller's profile
+   * plus their complaints, notifications and file metadata — never secrets,
+   * never storage keys, never anyone else's records.
+   */
+  async exportMyData(userId: string): Promise<StudentDataExport> {
+    const user = await this.requireUser(userId);
+
+    const complaints: ComplaintRecord[] = [];
+    if (this.dataSources.complaints) {
+      let page = 1;
+      for (;;) {
+        const result = await this.dataSources.complaints.list({
+          page,
+          limit: EXPORT_PAGE_LIMIT,
+          studentId: userId,
+        });
+        complaints.push(...result.complaints);
+        if (result.complaints.length === 0 || complaints.length >= result.total) break;
+        page += 1;
+      }
+    }
+
+    const notifications: NotificationRecord[] = [];
+    if (this.dataSources.notifications) {
+      let page = 1;
+      for (;;) {
+        const result = await this.dataSources.notifications.listByUser(userId, {
+          page,
+          limit: EXPORT_PAGE_LIMIT,
+        });
+        notifications.push(...result.notifications);
+        if (result.notifications.length === 0 || notifications.length >= result.total) break;
+        page += 1;
+      }
+    }
+
+    const files: StudentDataExport["files"] = [];
+    if (this.dataSources.files) {
+      let page = 1;
+      for (;;) {
+        const result = await this.dataSources.files.listByOwner(userId, page, EXPORT_PAGE_LIMIT);
+        files.push(
+          ...result.files.map((f) => ({
+            id: f.id,
+            filename: f.filename,
+            mimeType: f.mimeType,
+            size: f.size,
+            entityType: f.entityType,
+            entityId: f.entityId,
+            createdAt: f.createdAt,
+          })),
+        );
+        if (result.files.length === 0 || files.length >= result.total) break;
+        page += 1;
+      }
+    }
+
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: toAdminUserView(user),
+      complaints,
+      notifications,
+      files,
+    };
+  }
+
+  /**
+   * Account erasure (privacy right to be forgotten): self-service or admin.
+   * The row is anonymized in place (contact details, credentials, TOTP and
+   * avatar link removed, account deactivated) so relational history stays
+   * referentially intact while the person disappears from the system. The
+   * last active admin can never be erased.
+   */
+  async eraseAccount(
+    actor: { id: string; role: string },
+    targetId: string,
+  ): Promise<AdminUserView> {
+    if (actor.id !== targetId && actor.role !== "ADMIN") {
+      throw forbidden("You can only erase your own account");
+    }
+    const target = await this.requireUser(targetId);
+    if (target.role === "ADMIN" && target.isActive) {
+      await this.assertNotLastActiveAdmin(target);
+    }
+    const updated = await this.repository.anonymizeUser(targetId, {
+      email: `erased-${target.id}@deleted.local`,
+      fullName: "Erased User",
+      passwordHash: hashPassword(randomUUID()),
+    });
     if (!updated) throw notFound("User");
     return toAdminUserView(updated);
   }

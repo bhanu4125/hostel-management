@@ -92,7 +92,11 @@ const authService = new AuthService(repository, {
 });
 
 const usersRepository = new PrismaUsersRepository(prisma);
-const usersService = new UsersService(usersRepository);
+const usersService = new UsersService(usersRepository, {
+  complaints: new PrismaComplaintsRepository(prisma),
+  notifications: new PrismaNotificationsRepository(prisma),
+  files: new PrismaFilesRepository(prisma),
+});
 const blocksRepository = new PrismaBlocksRepository(prisma);
 const blocksService = new BlocksService(blocksRepository);
 const roomsRepository = new PrismaRoomsRepository(prisma);
