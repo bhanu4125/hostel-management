@@ -1,4 +1,6 @@
 import { PrismaClient } from "@prisma/client";
+import { MetricsService } from "./modules/metrics/metrics.service.js";
+import { createMetricsRouter } from "./modules/metrics/metrics.routes.js";
 import { CacheService } from "./cache/cache.service.js";
 import { createKeyValueStore } from "./cache/redis-client.js";
 import { rateLimit } from "./middleware/rate-limit.js";
@@ -136,6 +138,7 @@ const allocationsService = new AllocationsService(
 // Redis-backed when REDIS_URL is set, in-memory otherwise.
 const cacheStore = createKeyValueStore(env.REDIS_URL);
 const cacheService = new CacheService(cacheStore);
+const metricsService = new MetricsService();
 const occupancyService = new OccupancyService(new PrismaOccupancyRepository(prisma), cacheService);
 const executiveAnalyticsService = new ExecutiveAnalyticsService(
   new PrismaExecutiveAnalyticsRepository(prisma),
@@ -293,6 +296,8 @@ const app = createApp({
   ),
   filesRouter: createFilesRouter(filesService, authenticate(env.JWT_SECRET, repository)),
   exportsRouter: createExportsRouter(exportsService, authenticate(env.JWT_SECRET, repository)),
+  metricsRouter: createMetricsRouter(metricsService, authenticate(env.JWT_SECRET, repository)),
+  metricsMiddleware: metricsService.middleware(),
 });
 
 const server = app.listen(env.API_PORT, () => {

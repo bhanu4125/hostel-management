@@ -33,6 +33,9 @@ export interface AppDependencies {
   notificationsRouter?: Router;
   filesRouter?: Router;
   exportsRouter?: Router;
+  metricsRouter?: Router;
+  /** Applied after the request logger so durations cover the full stack. */
+  metricsMiddleware?: RequestHandler;
   /** Applied before feature routers so it can observe every mutation. */
   auditMiddleware?: RequestHandler;
   /** Browser origins allowed by the strict CORS allow-list (exact matches only). */
@@ -60,6 +63,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use(express.json());
   app.use(csrfProtection(deps.corsOrigins ?? ["http://localhost:3000"]));
   app.use(requestLogger());
+  if (deps.metricsMiddleware) {
+    app.use(deps.metricsMiddleware);
+  }
   if (deps.auditMiddleware) {
     app.use(deps.auditMiddleware);
   }
@@ -142,6 +148,10 @@ export function createApp(deps: AppDependencies = {}): Express {
   }
   if (deps.exportsRouter) {
     app.use("/api/v1/exports", deps.exportsRouter);
+  }
+  if (deps.metricsRouter) {
+    app.use("/metrics", deps.metricsRouter);
+    app.use("/api/v1/metrics", deps.metricsRouter);
   }
 
   app.use(notFoundHandler);
