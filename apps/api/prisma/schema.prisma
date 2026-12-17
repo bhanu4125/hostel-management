@@ -486,6 +486,9 @@ model Complaint {
   @@index([assignedToId, status])
   @@index([status, resolvedAt])
   @@index([deletedAt])
+  @@index([studentId, createdAt])
+  @@index([roomId])
+  @@index([blockId])
 }
 
 // ---------------------------------------------------------------------------

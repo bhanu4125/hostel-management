@@ -27,12 +27,15 @@ export interface BlocksRepository {
   updateBlock(id: string, patch: UpdateBlockInput): Promise<BlockRecord | null>;
   /** Occupancy counts for one block; null when the block does not exist. */
   getBlockCapacity(blockId: string): Promise<CapacityCounts | null>;
+  /** Batch variant for list views (constant queries, not N+1). */
+  getBlockCapacities(blockIds: string[]): Promise<Map<string, CapacityCounts>>;
   createFloor(input: CreateFloorInput): Promise<FloorRecord>;
   findFloorById(id: string): Promise<FloorRecord | null>;
   findFloorByNumber(blockId: string, floorNumber: number): Promise<FloorRecord | null>;
   listFloors(query: FloorListQuery): Promise<FloorListResult>;
   updateFloor(id: string, patch: UpdateFloorInput): Promise<FloorRecord | null>;
   getFloorCapacity(floorId: string): Promise<Omit<CapacityCounts, "floorCount"> | null>;
+  getFloorCapacities(floorIds: string[]): Promise<Map<string, Omit<CapacityCounts, "floorCount">>>;
 }
 
 function paginate<T>(rows: T[], page: number, limit: number): T[] {
@@ -116,6 +119,17 @@ export class InMemoryBlocksRepository implements BlocksRepository {
     };
   }
 
+  async getBlockCapacities(blockIds: string[]): Promise<Map<string, CapacityCounts>> {
+    const result = new Map<string, CapacityCounts>(
+      blockIds.map((id) => [id, { floorCount: 0, roomCount: 0, bedCount: 0, occupiedBedCount: 0 }]),
+    );
+    for (const floor of this.floors.values()) {
+      const counts = result.get(floor.blockId);
+      if (counts) counts.floorCount += 1;
+    }
+    return result;
+  }
+
   async createFloor(input: CreateFloorInput): Promise<FloorRecord> {
     const now = new Date();
     const floor: FloorRecord = {
@@ -167,6 +181,12 @@ export class InMemoryBlocksRepository implements BlocksRepository {
   async getFloorCapacity(floorId: string): Promise<Omit<CapacityCounts, "floorCount"> | null> {
     if (!this.floors.has(floorId)) return null;
     return { roomCount: 0, bedCount: 0, occupiedBedCount: 0 };
+  }
+
+  async getFloorCapacities(
+    floorIds: string[],
+  ): Promise<Map<string, Omit<CapacityCounts, "floorCount">>> {
+    return new Map(floorIds.map((id) => [id, { roomCount: 0, bedCount: 0, occupiedBedCount: 0 }]));
   }
 }
 
@@ -228,6 +248,66 @@ export class PrismaBlocksRepository implements BlocksRepository {
     return { floorCount, roomCount, bedCount, occupiedBedCount };
   }
 
+  async getBlockCapacities(blockIds: string[]): Promise<Map<string, CapacityCounts>> {
+    const result = new Map<string, CapacityCounts>(
+      blockIds.map((id) => [id, { floorCount: 0, roomCount: 0, bedCount: 0, occupiedBedCount: 0 }]),
+    );
+    if (blockIds.length === 0) return result;
+
+    // Constant query count regardless of page size: floors+rooms listings
+    // for the requested blocks, then two grouped bed counts.
+    const floors = await this.prisma.floor.findMany({
+      where: { blockId: { in: blockIds } },
+      select: { id: true, blockId: true },
+    });
+    const floorToBlock = new Map(floors.map((f) => [f.id, f.blockId]));
+    for (const floor of floors) {
+      const counts = result.get(floor.blockId);
+      if (counts) counts.floorCount += 1;
+    }
+
+    const floorIds = floors.map((f) => f.id);
+    if (floorIds.length === 0) return result;
+    const rooms = await this.prisma.room.findMany({
+      where: { floorId: { in: floorIds } },
+      select: { id: true, floorId: true },
+    });
+    const roomToBlock = new Map<string, string>();
+    for (const room of rooms) {
+      const blockId = floorToBlock.get(room.floorId);
+      if (!blockId) continue;
+      roomToBlock.set(room.id, blockId);
+      const counts = result.get(blockId);
+      if (counts) counts.roomCount += 1;
+    }
+
+    const roomIds = rooms.map((r) => r.id);
+    if (roomIds.length === 0) return result;
+    const [bedTotals, bedOccupied] = await Promise.all([
+      this.prisma.bed.groupBy({
+        by: ["roomId"],
+        where: { roomId: { in: roomIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.bed.groupBy({
+        by: ["roomId"],
+        where: { roomId: { in: roomIds }, allocations: { some: { status: "ACTIVE" } } },
+        _count: { _all: true },
+      }),
+    ]);
+    for (const row of bedTotals) {
+      const blockId = roomToBlock.get(row.roomId);
+      const counts = blockId ? result.get(blockId) : undefined;
+      if (counts) counts.bedCount += row._count._all;
+    }
+    for (const row of bedOccupied) {
+      const blockId = roomToBlock.get(row.roomId);
+      const counts = blockId ? result.get(blockId) : undefined;
+      if (counts) counts.occupiedBedCount += row._count._all;
+    }
+    return result;
+  }
+
   async createFloor(input: CreateFloorInput): Promise<FloorRecord> {
     return this.prisma.floor.create({
       data: {
@@ -281,5 +361,50 @@ export class PrismaBlocksRepository implements BlocksRepository {
       }),
     ]);
     return { roomCount, bedCount, occupiedBedCount };
+  }
+
+  async getFloorCapacities(
+    floorIds: string[],
+  ): Promise<Map<string, Omit<CapacityCounts, "floorCount">>> {
+    const result = new Map<string, Omit<CapacityCounts, "floorCount">>(
+      floorIds.map((id) => [id, { roomCount: 0, bedCount: 0, occupiedBedCount: 0 }]),
+    );
+    if (floorIds.length === 0) return result;
+
+    const rooms = await this.prisma.room.findMany({
+      where: { floorId: { in: floorIds } },
+      select: { id: true, floorId: true },
+    });
+    const roomToFloor = new Map(rooms.map((r) => [r.id, r.floorId]));
+    for (const room of rooms) {
+      const counts = result.get(room.floorId);
+      if (counts) counts.roomCount += 1;
+    }
+    const roomIds = rooms.map((r) => r.id);
+    if (roomIds.length === 0) return result;
+
+    const [bedTotals, bedOccupied] = await Promise.all([
+      this.prisma.bed.groupBy({
+        by: ["roomId"],
+        where: { roomId: { in: roomIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.bed.groupBy({
+        by: ["roomId"],
+        where: { roomId: { in: roomIds }, allocations: { some: { status: "ACTIVE" } } },
+        _count: { _all: true },
+      }),
+    ]);
+    for (const row of bedTotals) {
+      const floorId = roomToFloor.get(row.roomId);
+      const counts = floorId ? result.get(floorId) : undefined;
+      if (counts) counts.bedCount += row._count._all;
+    }
+    for (const row of bedOccupied) {
+      const floorId = roomToFloor.get(row.roomId);
+      const counts = floorId ? result.get(floorId) : undefined;
+      if (counts) counts.occupiedBedCount += row._count._all;
+    }
+    return result;
   }
 }
