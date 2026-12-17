@@ -180,6 +180,40 @@ export class ComplaintsService {
     return complaint;
   }
 
+  /**
+   * Restore a soft-deleted complaint (warden/admin only). Deletion is now a
+   * trash can, not a shredder: history, SLA fields and attachments survive.
+   */
+  async restoreComplaint(actor: Actor, id: string): Promise<ComplaintView> {
+    if (actor.role !== "WARDEN" && actor.role !== "ADMIN") {
+      throw forbidden("Only a warden or admin can restore deleted complaints");
+    }
+    const existing = await this.repository.findByIdIncludingDeleted(id);
+    if (!existing) throw notFound("Complaint");
+    if (existing.deletedAt === null) {
+      throw conflict("This complaint is not deleted");
+    }
+    const restored = await this.repository.restoreById(id);
+    if (!restored) throw notFound("Complaint");
+    await this.recordAudit(actor.id, "UPDATE", restored, {
+      studentId: restored.studentId,
+      restored: true,
+    });
+    return this.toView(restored);
+  }
+
+  /** Staff-only trash listing (soft-deleted complaints), newest delete first. */
+  async listDeletedComplaints(actor: Actor, page: number, limit: number) {
+    if (actor.role === "STUDENT") {
+      throw forbidden("Only staff can view deleted complaints");
+    }
+    const { complaints, total } = await this.repository.listDeleted(page, limit);
+    return paginate(
+      complaints.map((c) => this.toView(c)),
+      { page, limit, total },
+    );
+  }
+
   /** Attach a photo/document to a complaint (files module storage). */
   async addAttachment(actor: Actor, id: string, input: UploadInput): Promise<FileView> {
     const complaint = await this.requireComplaint(id);

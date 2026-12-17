@@ -41,6 +41,20 @@ export function createComplaintsRouter(
     asyncHandler(controller.listComplaints),
   );
   router.get(
+    "/trashed",
+    authenticate,
+    requirePermission("complaints:read"),
+    validate({ query: listComplaintsQuerySchema }),
+    asyncHandler(controller.listTrashed),
+  );
+  router.post(
+    "/:id/restore",
+    authenticate,
+    requirePermission("complaints:delete"),
+    validate({ params: idParamSchema }),
+    asyncHandler(controller.restoreComplaint),
+  );
+  router.get(
     "/sla/breaches",
     authenticate,
     requirePermission("complaints:read"),

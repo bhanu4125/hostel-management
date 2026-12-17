@@ -141,6 +141,19 @@ export class ComplaintsController {
     res.status(200).json(success({ deleted: true }));
   };
 
+  restoreComplaint = async (req: Request, res: Response): Promise<void> => {
+    res
+      .status(200)
+      .json(success(await this.service.restoreComplaint(this.actor(req), req.params["id"] ?? "")));
+  };
+
+  listTrashed = async (req: Request, res: Response): Promise<void> => {
+    const query = req.query as unknown as { page: number; limit: number };
+    res
+      .status(200)
+      .json(await this.service.listDeletedComplaints(this.actor(req), query.page, query.limit));
+  };
+
   deleteComplaint = async (req: Request, res: Response): Promise<void> => {
     res
       .status(200)
