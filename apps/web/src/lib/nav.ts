@@ -34,6 +34,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Night Roll-Call", href: "/dashboard/rollcall", permission: "attendance:read" },
   { label: "Notices", href: "/dashboard/notices", permission: "notices:read" },
   { label: "Gallery", href: "/dashboard/gallery", permission: "files:read" },
+  { label: "API Reference", href: "/dashboard/api-docs", permission: "dashboard:read" },
   { label: "Audit Logs", href: "/dashboard/audit-logs", permission: "audit-logs:read" },
 ];
 
