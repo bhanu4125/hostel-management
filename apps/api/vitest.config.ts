@@ -15,6 +15,9 @@ export default defineConfig({
       reporter: ["text"],
       include: ["src/**/*.ts"],
       exclude: ["src/**/*.test.ts", "src/index.ts", "src/**/*.types.ts", "src/types/**"],
+      // Gates sit just below the measured baseline (82% lines at PR #87);
+      // raise them as coverage grows, never lower to make a red build pass.
+      thresholds: { lines: 75, statements: 75, functions: 80, branches: 72 },
     },
   },
 });

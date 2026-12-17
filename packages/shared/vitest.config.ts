@@ -9,6 +9,8 @@ export default defineConfig({
       reporter: ["text"],
       include: ["src/**/*.ts"],
       exclude: ["src/**/*.test.ts"],
+      // Baseline at PR #87: 99.5% lines / 90% branches.
+      thresholds: { lines: 95, statements: 95, functions: 95, branches: 85 },
     },
   },
 });

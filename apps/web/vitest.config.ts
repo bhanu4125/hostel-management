@@ -24,6 +24,8 @@ export default defineConfig({
         "src/app/**/layout.tsx",
         "src/components/**/*types.ts",
       ],
+      // Baseline at PR #87: 93.5% lines. Gates keep it from regressing.
+      thresholds: { lines: 88, statements: 88, functions: 78, branches: 72 },
     },
   },
 });

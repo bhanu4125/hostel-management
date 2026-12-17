@@ -17,7 +17,22 @@ jobs:
   lint-typecheck-test:
     name: Lint, typecheck and test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hostel_management
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hostel_management?schema=public
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -38,8 +53,9 @@ jobs:
 
       - name: Generate Prisma client
         run: pnpm --filter @hms/api run db:generate
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hostel_management?schema=public
+
+      - name: Apply migrations to Postgres
+        run: pnpm --filter @hms/api run db:deploy
 
       - name: Lint
         run: pnpm lint
@@ -47,5 +63,8 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
-        run: pnpm test
+      - name: Test with coverage gates
+        run: pnpm test:coverage
+
+      - name: Build web app
+        run: pnpm --filter @hms/web run build
