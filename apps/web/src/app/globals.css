@@ -25,6 +25,26 @@
 }
 
 @layer base {
+  /**
+   * Dark theme: the same warm editorial voices after dark — warm charcoal
+   * surfaces, bone ink, softened terracotta. Utilities reference these
+   * variables, so overriding them under `.dark` flips the whole UI.
+   */
+  .dark {
+    --color-surface: #171412;
+    --color-surface-secondary: #23201c;
+    --color-ink: #f2efe9;
+    --color-ink-muted: #b0a89e;
+    --color-hairline: #3d3831;
+    --color-accent: #e0673a;
+    --color-accent-strong: #f08a5d;
+    --color-warning: #e8a33d;
+    --color-success: #5cb870;
+    --color-danger: #ef7d7d;
+
+    color-scheme: dark;
+  }
+
   html {
     scroll-behavior: smooth;
   }
