@@ -47,7 +47,9 @@ and the web app:
 Seed a fresh database (dev credentials — never in production):
 
 ```bash
-docker compose exec api pnpm --filter @hms/api run db:seed
+# The seed is destructive (it wipes tables) and the API refuses it in
+# production unless explicitly overridden — local compose only:
+docker compose exec -e ALLOW_DESTRUCTIVE_SEED=true api pnpm --filter @hms/api run db:seed
 # admin@seed.local / SeedPass1! (see README "Seed credentials")
 ```
 
