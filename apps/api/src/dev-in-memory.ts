@@ -246,8 +246,10 @@ export async function createInMemoryApp(): Promise<Express> {
   // Seed deterministic demo users and core inventory.
   const plan = buildSeedPlan();
   const passwordHash = hashPassword(SEED_PASSWORD);
+  const userIdsByEmail = new Map<string, string>();
+  let adminUserId = "";
   for (const user of plan.users) {
-    await usersRepository.createUser({
+    const created = await usersRepository.createUser({
       fullName: user.fullName,
       email: user.email,
       passwordHash,
@@ -255,6 +257,10 @@ export async function createInMemoryApp(): Promise<Express> {
       gender: user.gender,
       role: user.role,
     });
+    userIdsByEmail.set(user.email, created.id);
+    if (user.role === "ADMIN" && !adminUserId) {
+      adminUserId = created.id;
+    }
   }
   const blockIds = new Map<string, string>();
   for (const block of plan.blocks) {
@@ -289,10 +295,61 @@ export async function createInMemoryApp(): Promise<Express> {
     });
     roomIds.set(room.roomNumber, created.id);
   }
+  const bedIds = new Map<string, string>();
   for (const bed of plan.beds) {
     const roomId = roomIds.get(bed.roomNumber);
     if (!roomId) continue;
-    await roomsRepository.createBed({ roomId, bedNumber: bed.bedNumber, label: bed.label });
+    const created = await roomsRepository.createBed({
+      roomId,
+      bedNumber: bed.bedNumber,
+      label: bed.label,
+    });
+    bedIds.set(`${bed.roomNumber}/${bed.bedNumber}`, created.id);
+  }
+
+  for (const allocation of plan.allocations) {
+    const studentId = userIdsByEmail.get(allocation.studentEmail);
+    const bedId = bedIds.get(`${allocation.roomNumber}/${allocation.bedNumber}`);
+    if (!studentId || !bedId) continue;
+    await allocationsRepository.assign({
+      studentId,
+      bedId,
+      startDate: new Date(`${allocation.startDate}T00:00:00.000Z`),
+      notes: "Seeded semester allocation",
+    });
+  }
+
+  for (const menu of plan.menus) {
+    await messMenusRepository.create({
+      dayOfWeek: menu.dayOfWeek,
+      specialDate: null,
+      mealType: menu.mealType,
+      items: menu.items,
+    });
+  }
+
+  for (const inv of plan.invoices) {
+    const studentId = userIdsByEmail.get(inv.studentEmail);
+    if (!studentId) continue;
+    const totalMinor = inv.amount * 100;
+    const paidMinor = inv.paidAmount * 100;
+    const created = await feeInvoicesRepository.create({
+      studentId,
+      issuedById: adminUserId || null,
+      invoiceNumber: inv.invoiceNumber,
+      semester: "2026-ODD",
+      description: "Hostel & Mess Semester Fee",
+      rentMinor: Math.round(totalMinor * 0.65),
+      messMinor: totalMinor - Math.round(totalMinor * 0.65),
+      rebateMinor: 0,
+      dueDate: new Date(`${inv.dueDate}T00:00:00.000Z`),
+    });
+    if (paidMinor > 0) {
+      await feeInvoicesRepository.update(created.id, {
+        paidMinor,
+        status: paidMinor >= totalMinor ? "PAID" : "PARTIALLY_PAID",
+      });
+    }
   }
 
   const authRateLimiter = rateLimit({

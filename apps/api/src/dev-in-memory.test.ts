@@ -22,5 +22,21 @@ describe("createInMemoryApp", () => {
       });
     expect(regRes.status).toBe(201);
     expect(regRes.body.data.user.role).toBe("STUDENT");
+
+    const token = loginRes.body.data.tokens.accessToken as string;
+    const [allocRes, menuRes, feeRes, occRes] = await Promise.all([
+      supertest(app).get("/api/v1/allocations").set("Authorization", `Bearer ${token}`),
+      supertest(app).get("/api/v1/mess-menus").set("Authorization", `Bearer ${token}`),
+      supertest(app).get("/api/v1/fee-invoices").set("Authorization", `Bearer ${token}`),
+      supertest(app).get("/api/v1/occupancy").set("Authorization", `Bearer ${token}`),
+    ]);
+    expect(allocRes.status).toBe(200);
+    expect(allocRes.body.data.length).toBeGreaterThan(0);
+    expect(menuRes.status).toBe(200);
+    expect(menuRes.body.data.length).toBeGreaterThan(0);
+    expect(feeRes.status).toBe(200);
+    expect(feeRes.body.data.length).toBeGreaterThan(0);
+    expect(occRes.status).toBe(200);
+    expect(occRes.body.data.blocks.length).toBeGreaterThan(0);
   });
 });
