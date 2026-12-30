@@ -1,23 +1,24 @@
 @import "tailwindcss";
 
 /**
- * Institutional Higher-Education SaaS design tokens:
- * Deep Navy (#141236), Crimson Red (#E31E24), Pure White (#FFFFFF),
- * Slate Canvas (#F8FAFC), crisp 1px borders (#E2E8F0).
+ * Warm parchment minimal design tokens:
+ * #EBE2CC primary surface, #DED6C1 secondary surface,
+ * #CFC6B1 hairlines, #B7B09E muted tone, high-contrast charcoal ink.
  */
 @theme {
-  --color-navy: #141236;
-  --color-crimson: #e31e24;
-  --color-surface: #ffffff;
-  --color-surface-secondary: #f8fafc;
-  --color-ink: #0f172a;
-  --color-ink-muted: #475569;
-  --color-hairline: #e2e8f0;
-  --color-accent: #e31e24;
-  --color-accent-strong: #b91c1c;
-  --color-warning: #d97706;
+  --color-navy: #292524;
+  --color-crimson: #78350f;
+  --color-surface: #ebe2cc;
+  --color-surface-secondary: #ded6c1;
+  --color-ink: #1c1917;
+  --color-ink-muted: #57534e;
+  --color-hairline: #cfc6b1;
+  --color-muted-stone: #b7b09e;
+  --color-accent: #78350f;
+  --color-accent-strong: #451a03;
+  --color-warning: #b45309;
   --color-success: #15803d;
-  --color-danger: #dc2626;
+  --color-danger: #b91c1c;
 
   --font-sans:
     ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
