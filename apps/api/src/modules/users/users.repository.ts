@@ -173,10 +173,11 @@ export class PrismaUsersRepository implements UsersRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async createUser(input: CreateUserInput): Promise<UserRecord> {
-    const role = await this.prisma.role.findUnique({ where: { name: input.role } });
-    if (!role) {
-      throw new Error(`Role ${input.role} is not seeded; run pnpm db:seed`);
-    }
+    const role = await this.prisma.role.upsert({
+      where: { name: input.role },
+      update: {},
+      create: { name: input.role, description: `${input.role} role` },
+    });
     const user = await this.prisma.user.create({
       data: {
         email: input.email,
@@ -247,10 +248,11 @@ export class PrismaUsersRepository implements UsersRepository {
   }
 
   async updateUserRole(id: string, role: Role): Promise<UserRecord | null> {
-    const roleRecord = await this.prisma.role.findUnique({ where: { name: role } });
-    if (!roleRecord) {
-      throw new Error(`Role ${role} is not seeded; run pnpm db:seed`);
-    }
+    const roleRecord = await this.prisma.role.upsert({
+      where: { name: role },
+      update: {},
+      create: { name: role, description: `${role} role` },
+    });
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) return null;
     const updated = await this.prisma.user.update({

@@ -221,10 +221,11 @@ export class PrismaAuthRepository implements AuthRepository {
     phone: string | null;
     role: Role;
   }): Promise<UserRecord> {
-    const role = await this.prisma.role.findUnique({ where: { name: input.role } });
-    if (!role) {
-      throw new Error(`Role ${input.role} is not seeded; run pnpm db:seed`);
-    }
+    const role = await this.prisma.role.upsert({
+      where: { name: input.role },
+      update: {},
+      create: { name: input.role, description: `${input.role} role` },
+    });
     const user = await this.prisma.user.create({
       data: {
         email: input.email,
