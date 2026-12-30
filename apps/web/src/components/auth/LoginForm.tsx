@@ -22,6 +22,17 @@ export interface LoginFormProps {
   onSuccess?: (session: AuthSession) => void;
 }
 
+const DEMO_ACCOUNTS = [
+  { role: "Admin", email: "admin@seed.local" },
+  { role: "Warden", email: "warden.a@seed.local" },
+  { role: "Student", email: "student01@seed.local" },
+  { role: "Mess Manager", email: "mess@seed.local" },
+  { role: "Caretaker", email: "caretaker1@seed.local" },
+  { role: "Accountant", email: "accounts@seed.local" },
+] as const;
+
+const DEMO_PASSWORD = "SeedPass1!";
+
 export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
@@ -29,6 +40,7 @@ export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -140,12 +152,35 @@ export function LoginForm({ onLogin, onSuccess }: LoginFormProps) {
       <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
         Sign in
       </Button>
-      <p className="text-center text-sm text-ink-muted">
-        Forgot your password?{" "}
+      <div className="flex items-center justify-between text-sm text-ink-muted">
         <a href="/forgot-password" className="font-medium text-accent hover:text-accent-strong">
-          Reset it
+          Forgot password?
         </a>
-      </p>
+        <a href="/register" className="font-medium text-navy hover:underline">
+          Create student account
+        </a>
+      </div>
+      <div className="mt-2 border-t border-hairline pt-4">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          Quick Demo Login (6 RBAC Roles)
+        </p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {DEMO_ACCOUNTS.map((account) => (
+            <button
+              key={account.role}
+              type="button"
+              onClick={() => {
+                setValue("email", account.email, { shouldValidate: true });
+                setValue("password", DEMO_PASSWORD, { shouldValidate: true });
+                void submit({ email: account.email, password: DEMO_PASSWORD });
+              }}
+              className="rounded-lg border border-hairline bg-surface-secondary px-2.5 py-1.5 text-left text-xs font-medium text-ink transition hover:border-navy hover:bg-navy hover:text-white"
+            >
+              {account.role}
+            </button>
+          ))}
+        </div>
+      </div>
     </form>
   );
 }
