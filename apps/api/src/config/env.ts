@@ -1,4 +1,13 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { z } from "zod";
+
+if (process.env["NODE_ENV"] !== "test") {
+  const envPath = resolve(process.cwd(), ".env");
+  if (existsSync(envPath) && typeof process.loadEnvFile === "function") {
+    process.loadEnvFile(envPath);
+  }
+}
 
 /**
  * Environment validated once at boot. The API refuses to start with a
