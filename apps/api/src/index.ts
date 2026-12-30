@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { createInMemoryApp } from "./dev-in-memory.js";
 import { createOpenApiRouter } from "./modules/openapi/openapi.routes.js";
 import { MetricsService } from "./modules/metrics/metrics.service.js";
 import { createMetricsRouter } from "./modules/metrics/metrics.routes.js";
@@ -302,15 +303,35 @@ const app = createApp({
   metricsMiddleware: metricsService.middleware(),
 });
 
-const server = app.listen(env.API_PORT, () => {
-  process.stdout.write(`API listening on http://localhost:${env.API_PORT} (${env.NODE_ENV})\n`);
-});
+async function start(): Promise<void> {
+  let activeApp = app;
+  let usingPrisma = true;
+  if (env.NODE_ENV !== "production") {
+    try {
+      await prisma.$connect();
+    } catch {
+      usingPrisma = false;
+      process.stdout.write(
+        "PostgreSQL unreachable; booting API with seeded in-memory repositories (dev mode)\n",
+      );
+      activeApp = await createInMemoryApp();
+    }
+  }
 
-const shutdown = createGracefulShutdown(server, {
-  disconnect: async () => {
-    await prisma.$disconnect();
-  },
-});
+  const server = activeApp.listen(env.API_PORT, () => {
+    process.stdout.write(`API listening on http://localhost:${env.API_PORT} (${env.NODE_ENV})\n`);
+  });
 
-process.on("SIGINT", () => void shutdown("SIGINT"));
-process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  const shutdown = createGracefulShutdown(server, {
+    disconnect: async () => {
+      if (usingPrisma) {
+        await prisma.$disconnect();
+      }
+    },
+  });
+
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+}
+
+void start();
