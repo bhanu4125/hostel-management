@@ -105,6 +105,15 @@ export class ApiClient {
     return this.post<LoginResponse>("/auth/login", { email, password });
   }
 
+  register(input: {
+    fullName: string;
+    email: string;
+    password: string;
+    phone?: string;
+  }): Promise<AuthSession> {
+    return this.post<AuthSession>("/auth/register", input);
+  }
+
   verifyMfa(mfaToken: string, code: string): Promise<AuthSession> {
     return this.post<AuthSession>("/auth/login/mfa", { mfaToken, code });
   }
