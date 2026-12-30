@@ -12,22 +12,27 @@ const FEATURES = [
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-surface text-ink">
+    <div className="min-h-screen bg-surface-secondary text-ink">
       <header className="border-b border-hairline bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link href="/" className="text-lg font-bold tracking-tight text-navy">
-            HMS <span className="text-crimson">Campus</span>
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-sm bg-navy text-xs font-bold text-white">
+              HMS
+            </span>
+            <span className="text-lg font-bold tracking-tight text-navy">
+              Hostel Management System
+            </span>
           </Link>
           <div className="flex items-center gap-3">
             <Link
               href="/register"
-              className="text-sm font-medium text-ink-muted transition hover:text-ink"
+              className="rounded-sm border border-hairline bg-surface px-4 py-1.5 text-sm font-medium text-ink transition hover:border-navy"
             >
               Create account
             </Link>
             <Link
               href="/login"
-              className="rounded-full bg-navy px-4 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
+              className="rounded-sm bg-success px-4 py-1.5 text-sm font-semibold text-white transition hover:opacity-90"
             >
               Sign in
             </Link>
@@ -35,39 +40,45 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-20">
-        <section className="max-w-2xl">
-          <h1 className="text-4xl font-bold tracking-tight text-navy sm:text-5xl">
+      <main className="mx-auto max-w-6xl px-6 py-12">
+        <section className="rounded-sm border border-hairline bg-surface p-8">
+          <p className="text-xs font-semibold uppercase tracking-widest text-warning">
+            Institutional Residential Portal
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">
             Hostel Management
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-ink-muted">
+          <p className="mt-3 max-w-2xl text-base leading-relaxed text-ink-muted">
             Rooms, allotments, gate passes, mess rebates, maintenance tickets, and fee ledgers in
-            one minimal workspace.
+            one clean institutional workspace.
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href="/login"
-              className="rounded-full bg-crimson px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-strong"
+              className="rounded-sm bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90"
             >
               Portal Login
             </Link>
             <Link
               href="/register"
-              className="rounded-full border border-hairline bg-surface px-6 py-2.5 text-sm font-semibold text-ink transition hover:border-navy"
+              className="rounded-sm border border-hairline bg-surface px-5 py-2 text-sm font-semibold text-navy transition hover:border-navy"
             >
               Create account
             </Link>
           </div>
         </section>
 
-        <section className="mt-16 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {FEATURES.map((item) => (
+        <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {FEATURES.map((item, idx) => (
             <Link
               key={item.title}
               href={item.href}
-              className="rounded-xl border border-hairline bg-surface-secondary/50 p-4 transition hover:border-navy/40 hover:bg-surface"
+              className="rounded-sm border border-hairline bg-surface p-4 transition hover:border-accent"
             >
-              <h2 className="text-sm font-semibold leading-snug text-ink">{item.title}</h2>
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">
+                {idx + 1}
+              </span>
+              <h2 className="mt-3 text-sm font-semibold leading-snug text-navy">{item.title}</h2>
             </Link>
           ))}
         </section>

@@ -40,10 +40,10 @@ function NavList({
               href={item.href}
               {...(onNavigate ? { onClick: onNavigate } : {})}
               aria-current={active ? "page" : undefined}
-              className={`block rounded-sm px-3 py-2 text-sm ${
+              className={`block rounded-sm px-3 py-2 text-sm transition ${
                 active
-                  ? "bg-accent/10 font-semibold text-accent-strong"
-                  : "text-ink hover:bg-surface-secondary"
+                  ? "bg-accent font-semibold text-white"
+                  : "text-ink-muted hover:bg-surface-secondary hover:text-ink"
               }`}
             >
               {item.label}
@@ -86,14 +86,25 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
     router.push("/login");
   }
 
-  const brand = <p className="font-serif text-lg font-bold tracking-tight">The Hostel Office</p>;
+  const brand = (
+    <div className="flex items-center gap-2.5 border-b border-hairline pb-4">
+      <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-navy text-xs font-bold text-white">
+        HMS
+      </div>
+      <div className="min-w-0">
+        <p className="truncate font-serif text-base font-bold leading-tight text-navy">HMS</p>
+        <p className="truncate text-[11px] text-ink-muted">Hostel Management Portal</p>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div className="min-h-screen bg-surface-secondary">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-hairline bg-surface-secondary/50 px-4 py-6 md:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-hairline bg-surface px-4 py-5 md:flex">
         {brand}
-        <nav aria-label="Primary" className="mt-8">
+        <p className="mt-5 px-3 text-xs font-semibold uppercase tracking-wider text-ink">Pages</p>
+        <nav aria-label="Primary" className="mt-2 overflow-y-auto">
           <NavList items={items} activePath={pathname} />
         </nav>
         <div className="mt-auto border-t border-hairline pt-4">
@@ -150,7 +161,10 @@ export function AppShell({ user, children, onSignOut }: AppShellProps) {
           >
             Menu
           </button>
-          <p className="font-serif font-bold md:hidden">The Hostel Office</p>
+          <p className="font-serif font-bold md:hidden">HMS Portal</p>
+          <p className="hidden text-sm uppercase tracking-wide text-ink-muted md:block">
+            {user.fullName}
+          </p>
           <div className="flex items-center gap-3">
             <CommandPalette items={items} onNavigate={(href) => router.push(href)} />
             <LanguageSwitcher />
