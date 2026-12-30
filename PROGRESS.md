@@ -12,8 +12,9 @@
 
 ## Active Roadmap (PRs #105 – #130+)
 - [x] PR #104: Fix API `.env` loading, CORS `X-CSRF-Token`, role upsert, and Prisma error mapping
-- [ ] PR #105: Add `SPEC.md` and `PROGRESS.md` at repository root
-- [ ] PR #106: Align design tokens with Navy (`#141236`) & Crimson (`#E31E24`) institutional palette
-- [ ] PR #107: Build institutional Public Landing Page (`/`) with announcement bar, sticky navbar, hero, 5-card feature strip, and support FAB
-- [ ] PR #108: Add Student Registration flow (`/register`) and Quick-Login Demo Switcher for all 6 RBAC roles
-- [ ] PR #109+: Executive analytics polish, audit diff viewer enhancements, E2E & coverage expansion, and final documentation
+- [x] PR #105: Add `SPEC.md` and `PROGRESS.md` at repository root
+- [x] PR #106: Align design tokens with Navy (`#141236`) & Crimson (`#E31E24`) institutional palette
+- [x] PR #107: Build institutional Public Landing Page (`/`) with announcement bar, sticky navbar, hero, 5-card feature strip, and support FAB
+- [x] PR #108: Add Student Registration flow (`/register`) and Quick-Login Demo Switcher for all 6 RBAC roles
+- [x] PR #109: Add Quick Demo Login component tests and update `PROGRESS.md`
+- [ ] PR #110+: Executive analytics polish, audit diff viewer enhancements, E2E & coverage expansion, and final documentation

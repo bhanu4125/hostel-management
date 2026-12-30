@@ -64,4 +64,16 @@ describe("LoginForm", () => {
       expect(screen.getByRole("alert").textContent).toBe("Invalid email or password");
     });
   });
+
+  it("logs in with seeded credentials when clicking a Quick Demo Login role", async () => {
+    const onLogin = vi.fn(async () => SESSION);
+    const onSuccess = vi.fn();
+    render(<LoginForm onLogin={onLogin} onSuccess={onSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "Warden" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(SESSION));
+    expect(onLogin).toHaveBeenCalledWith({
+      email: "warden.a@seed.local",
+      password: "SeedPass1!",
+    });
+  });
 });
