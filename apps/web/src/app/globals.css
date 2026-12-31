@@ -1,50 +1,139 @@
 @import "tailwindcss";
 
 /**
- * Academic ERP Institutional Design Tokens:
- * Cool slate-blue canvas (#EFF3F8), pure white cards & sidebar (#FFFFFF),
- * crisp 1px borders (#E2E8F0), cyan-blue active tabs (#00AEEF),
- * academic navy values (#1E3A8A), amber section titles (#D97706),
- * green action buttons (#16A34A), and classic institutional serif font.
+ * Premium hospitality design system:
+ * deep evergreen brand + brass highlights on warm limestone surfaces,
+ * Fraunces display serif over Inter UI sans, soft radii, gentle shadows
+ * and restrained motion (all animations respect reduced-motion).
  */
 @theme {
-  --color-navy: #1e3a8a;
-  --color-crimson: #00aeef;
-  --color-surface: #ffffff;
-  --color-surface-secondary: #eff3f8;
-  --color-ink: #0f172a;
-  --color-ink-muted: #64748b;
-  --color-hairline: #e2e8f0;
-  --color-accent: #00aeef;
-  --color-accent-strong: #1e3a8a;
-  --color-warning: #d97706;
-  --color-success: #16a34a;
-  --color-danger: #dc2626;
+  /* Brand & status */
+  --color-navy: #0f4c3a;
+  --color-crimson: #a97b2f;
+  --color-accent: #0f4c3a;
+  --color-accent-strong: #0a3a2c;
+  --color-brass: #a97b2f;
+  --color-warning: #b45309;
+  --color-success: #15803d;
+  --color-danger: #b42318;
 
-  --font-sans: Georgia, "Times New Roman", Times, serif;
-  --font-serif: Georgia, "Times New Roman", Times, serif;
-  --font-display: Georgia, "Times New Roman", Times, serif;
+  /* Surfaces & ink */
+  --color-surface: #ffffff;
+  --color-surface-secondary: #f5f2ec;
+  --color-ink: #1a1714;
+  --color-ink-muted: #6b635b;
+  --color-hairline: #e7e2d8;
+
+  /* Typography */
+  --font-sans: var(--font-inter, "Inter", system-ui, -apple-system, "Segoe UI", sans-serif);
+  --font-serif: var(--font-fraunces, Georgia, "Times New Roman", serif);
+  --font-display: var(--font-fraunces, Georgia, "Times New Roman", serif);
+
+  /* Softer, hospitality-grade radii */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* Layered, warm shadows */
+  --shadow-xs: 0 1px 2px 0 rgb(26 23 20 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(26 23 20 / 0.07), 0 1px 2px -1px rgb(26 23 20 / 0.06);
+  --shadow-md: 0 6px 16px -6px rgb(26 23 20 / 0.12);
+  --shadow-lg: 0 16px 40px -12px rgb(26 23 20 / 0.18);
+
+  /* Motion */
+  --animate-fade-in: fade-in 0.35s ease both;
+  --animate-slide-up: slide-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-scale-in: scale-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-live-pulse: live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
 }
 
 @layer base {
   /**
-   * Dark theme: deep navy surfaces, crisp slate ink, high-contrast crimson.
+   * Dark theme: warm charcoal surfaces, soft ivory ink, brighter evergreen.
    */
   .dark {
-    --color-navy: #1e1b4b;
-    --color-crimson: #f87171;
-    --color-surface: #0f172a;
-    --color-surface-secondary: #1e293b;
-    --color-ink: #f8fafc;
-    --color-ink-muted: #94a3b8;
-    --color-hairline: #334155;
-    --color-accent: #ef4444;
-    --color-accent-strong: #f87171;
-    --color-warning: #f59e0b;
-    --color-success: #22c55e;
-    --color-danger: #ef4444;
+    --color-navy: #7cc9a9;
+    --color-crimson: #d4b06a;
+    --color-accent: #2f8465;
+    --color-accent-strong: #3a9877;
+    --color-brass: #d4b06a;
+    --color-warning: #e0a03a;
+    --color-success: #4ade80;
+    --color-danger: #f87171;
+
+    --color-surface: #15130f;
+    --color-surface-secondary: #1d1a16;
+    --color-ink: #f5f1ea;
+    --color-ink-muted: #a8a096;
+    --color-hairline: #302b25;
+
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.4), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+    --shadow-md: 0 6px 16px -6px rgb(0 0 0 / 0.5);
+    --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+
+    --skeleton-hi: rgb(255 255 255 / 0.05);
 
     color-scheme: dark;
+  }
+
+  :root {
+    --skeleton-hi: rgb(255 255 255 / 0.7);
   }
 
   html {
@@ -55,7 +144,8 @@
     @apply bg-surface font-sans text-ink antialiased;
     font-feature-settings:
       "kern" 1,
-      "liga" 1;
+      "liga" 1,
+      "tnum" 0;
   }
 
   ::selection {
@@ -67,4 +157,60 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+
+  /* Slim, warm scrollbars */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color-ink-muted) 35%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--color-ink-muted) 60%, transparent);
+    background-clip: content-box;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Route change transition: re-applied per pathname in AppShell. */
+.page-enter {
+  animation: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Gentle lift for interactive cards. */
+.card-hover {
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-hairline));
+}
+
+/* Skeleton loading shimmer. */
+.skeleton-shimmer {
+  background-color: color-mix(in srgb, var(--color-ink-muted) 12%, transparent);
+  background-image: linear-gradient(90deg, transparent, var(--skeleton-hi), transparent);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
 }

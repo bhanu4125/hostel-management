@@ -1,13 +1,13 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
 /**
- * Flat editorial card: hairline border on the secondary surface, no shadow.
- * Sub-components keep padding/typography consistent across dashboards.
+ * Premium surface card: white on the warm canvas, hairline border, soft
+ * shadow. Sub-components keep padding/typography consistent everywhere.
  */
 export function Card({ className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`rounded-md border border-hairline bg-surface-secondary/60 ${className}`}
+      className={`rounded-lg border border-hairline bg-surface shadow-xs ${className}`}
       {...rest}
     />
   );
@@ -22,7 +22,11 @@ export function CardHeader({ className = "", children, ...rest }: HTMLAttributes
 }
 
 export function CardTitle({ children }: { children: ReactNode }) {
-  return <h3 className="font-serif text-lg font-semibold leading-snug text-ink">{children}</h3>;
+  return (
+    <h3 className="font-serif text-lg font-semibold leading-snug tracking-tight text-ink">
+      {children}
+    </h3>
+  );
 }
 
 export function CardDescription({ children }: { children: ReactNode }) {
