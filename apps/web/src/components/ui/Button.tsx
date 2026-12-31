@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -12,10 +12,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-white hover:bg-accent-strong disabled:bg-ink-muted/40",
+  primary:
+    "bg-accent text-white hover:bg-accent-strong hover:shadow-md disabled:bg-ink-muted/40 disabled:hover:shadow-none",
   secondary:
-    "border border-hairline bg-surface text-ink hover:bg-surface-secondary disabled:text-ink-muted",
+    "border border-hairline bg-surface text-ink shadow-xs hover:border-accent/40 hover:bg-surface-secondary disabled:text-ink-muted",
   ghost: "bg-transparent text-ink hover:bg-surface-secondary disabled:text-ink-muted",
+  danger:
+    "bg-danger text-white hover:opacity-90 hover:shadow-md disabled:bg-ink-muted/40 disabled:hover:shadow-none",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -40,9 +43,9 @@ export function Button({
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-sm font-medium
-        transition-colors focus-visible:outline-2 focus-visible:outline-offset-2
-        focus-visible:outline-accent disabled:cursor-not-allowed
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium
+        shadow-xs transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2
+        focus-visible:outline-accent disabled:cursor-not-allowed active:scale-[0.98]
         ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >

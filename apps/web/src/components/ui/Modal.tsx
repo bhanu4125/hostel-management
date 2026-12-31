@@ -36,7 +36,7 @@ export function Modal({ open, onClose, title, description, children }: ModalProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -44,12 +44,12 @@ export function Modal({ open, onClose, title, description, children }: ModalProp
         aria-modal="true"
         aria-labelledby="modal-title"
         aria-describedby={description ? "modal-description" : undefined}
-        className="w-full max-w-lg rounded-md border border-hairline bg-surface"
+        className="max-h-[90vh] w-full max-w-lg animate-scale-in overflow-y-auto rounded-xl border border-hairline bg-surface shadow-lg"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between border-b border-hairline px-6 py-4">
           <div>
-            <h2 id="modal-title" className="font-serif text-xl font-semibold text-ink">
+            <h2 id="modal-title" className="font-serif text-xl font-semibold tracking-tight text-ink">
               {title}
             </h2>
             {description ? (
@@ -63,7 +63,7 @@ export function Modal({ open, onClose, title, description, children }: ModalProp
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-sm px-2 py-1 text-lg leading-none text-ink-muted hover:bg-surface-secondary hover:text-ink"
+            className="-mr-1 rounded-md px-2 py-1 text-lg leading-none text-ink-muted transition hover:bg-surface-secondary hover:text-ink"
           >
             ×
           </button>
