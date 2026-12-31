@@ -131,6 +131,17 @@ async function seed(): Promise<void> {
     }),
   });
 
+  // Mirror the allocation repository: an active allocation occupies its bed.
+  // Without this, `/rooms` bedCounts (bed.status) and `/occupancy`
+  // (active allocations) disagree on the seeded data.
+  const allocatedBedIds = plan.allocations
+    .map((allocation) => bedIds.get(`${allocation.roomNumber}/${allocation.bedNumber}`))
+    .filter((id): id is string => Boolean(id));
+  await prisma.bed.updateMany({
+    where: { id: { in: allocatedBedIds } },
+    data: { status: "OCCUPIED" },
+  });
+
   await prisma.messMenu.createMany({ data: plan.menus });
 
   const accountantId = userIds.get("accounts@seed.local");
