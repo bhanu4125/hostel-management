@@ -1,26 +1,107 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { useI18n } from "@/components/layout/I18nProvider";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, RefreshCw, Wrench } from "lucide-react";
+import { hasPermission, type Permission } from "@hms/shared";
 import { apiClient, type AuthUser } from "@/lib/api-client";
 import { tokenStore } from "@/lib/token-store";
+import { RoleBadge } from "@/components/layout/RoleBadge";
+import { Avatar } from "@/components/users/Avatar";
+import { Button } from "@/components/ui/Button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { BlockOccupancy, OccupancyStats } from "@/components/dashboard/OccupancySection";
+import { FeeStats, MessTrendCard, RevenueCard } from "@/components/dashboard/RevenueSection";
+import { MovementPanel } from "@/components/dashboard/MovementPanel";
+import {
+  ActivityFeed,
+  ComplaintsCard,
+  InvoicesCard,
+  NoticesCard,
+} from "@/components/dashboard/FeedCards";
+import { QuickActions } from "@/components/dashboard/QuickActions";
+import type { ComplaintSummary, NoticeSummary } from "@/components/dashboard/dashboard-types";
 
-const MODULE_TABS = [
-  { label: "PROFILE", href: "/dashboard", active: true },
-  { label: "ATTENDANCE", href: "/dashboard/rollcall", active: false },
-  { label: "FEES", href: "/dashboard/fees", active: false },
-  { label: "ROOMS", href: "/dashboard/rooms", active: false },
-  { label: "ALLOCATIONS", href: "/dashboard/allocations", active: false },
-  { label: "GATE PASS", href: "/dashboard/gate-passes", active: false },
-  { label: "MESS", href: "/dashboard/mess", active: false },
-  { label: "COMPLAINTS", href: "/dashboard/complaints", active: false },
-  { label: "NOTICES", href: "/dashboard/notices", active: false },
-] as const;
+/** Fallback KPIs for roles that can read neither occupancy nor fees. */
+function GenericStats() {
+  const complaints = useQuery({
+    queryKey: ["dashboard", "complaints-all"],
+    queryFn: () => apiClient.get<ComplaintSummary[]>("/complaints?limit=100"),
+    staleTime: 60_000,
+  });
+  const notices = useQuery({
+    queryKey: ["dashboard", "notices-all"],
+    queryFn: () => apiClient.get<NoticeSummary[]>("/notices?limit=100"),
+    staleTime: 60_000,
+  });
+  const open = (complaints.data ?? []).filter(
+    (row) => row.status !== "RESOLVED" && row.status !== "CLOSED",
+  ).length;
 
+  return (
+    <>
+      <StatCard
+        label="Open complaints"
+        value={complaints.isLoading ? "—" : String(open)}
+        sub="tickets awaiting action"
+        icon={<Wrench aria-hidden="true" className="h-4.5 w-4.5" />}
+        tone={open > 0 ? "warning" : "success"}
+      />
+      <StatCard
+        label="Notices"
+        value={notices.isLoading ? "—" : String((notices.data ?? []).length)}
+        sub="published announcements"
+        icon={<Bell aria-hidden="true" className="h-4.5 w-4.5" />}
+        tone="neutral"
+      />
+    </>
+  );
+}
+
+/** Compact account summary so the profile stays one click away. */
+function ProfileCard({ user }: { user: AuthUser }) {
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Your profile</CardTitle>
+          <CardDescription>Account details and active sessions</CardDescription>
+        </div>
+        <Link
+          href="/dashboard/sessions"
+          className="shrink-0 text-xs font-medium text-accent hover:underline"
+        >
+          Manage sessions
+        </Link>
+      </CardHeader>
+      <CardContent className="flex items-center gap-4">
+        <Avatar userId={user.id} fullName={user.fullName} avatarFileId={user.avatarFileId} />
+        <div className="min-w-0">
+          <p className="truncate font-serif text-lg font-semibold tracking-tight text-ink">
+            {user.fullName}
+          </p>
+          <p className="truncate text-sm text-ink-muted">{user.email}</p>
+          <p className="truncate text-sm text-ink-muted">{user.phone ?? "No phone on file"}</p>
+          <div className="mt-2">
+            <RoleBadge role={user.role} />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Operations dashboard: real-time occupancy KPIs, revenue analytics and
+ * interactive charts, today's arrivals/departures, recent activity and
+ * role-aware quick actions — every card gated by the shared RBAC matrix.
+ */
 export default function DashboardPage() {
-  const { t } = useI18n();
+  const queryClient = useQueryClient();
   const hasToken = tokenStore.getAccessToken() !== null;
+  const [refreshing, setRefreshing] = useState(false);
   const { data: user } = useQuery<AuthUser>({
     queryKey: ["auth", "me"],
     queryFn: () => apiClient.get<AuthUser>("/auth/me"),
@@ -28,135 +109,99 @@ export default function DashboardPage() {
     retry: false,
   });
 
+  const role = user?.role ?? "STUDENT";
+  const can = (permission: Permission) => hasPermission(role, permission);
+
+  const showOccupancy = can("occupancy:read");
+  const showFeesKpis = !showOccupancy && can("fee-invoices:read");
+  const showGeneric = !showOccupancy && !showFeesKpis;
+  const showAnalytics = can("analytics:read");
+  const showMovement = can("allocations:read") || can("gatepasses:read");
+  const showMidRow = showOccupancy || showAnalytics || showMovement;
+
+  async function handleRefresh(): Promise<void> {
+    setRefreshing(true);
+    try {
+      await queryClient.invalidateQueries();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const firstName = user?.fullName?.split(" ")[0] ?? "";
+
   return (
-    <main className="space-y-4">
-      <div className="rounded-sm border border-hairline bg-surface p-4 shadow-xs">
-        {/* Horizontal ERP Tab Strip */}
-        <nav aria-label="Module tabs" className="flex flex-wrap items-center gap-1 border-b border-hairline pb-3">
-          {MODULE_TABS.map((tab) => (
-            <Link
-              key={tab.label}
-              href={tab.href}
-              className={`px-3.5 py-2 text-xs font-semibold tracking-wide transition ${
-                tab.active
-                  ? "bg-accent text-white"
-                  : "text-ink hover:bg-surface-secondary"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-
-        {/* 3-Column Academic ERP Profile & Status Layout */}
-        <div className="mt-4 grid gap-6 lg:grid-cols-12">
-          {/* Left Profile Card */}
-          <div className="flex flex-col items-center rounded-sm border border-hairline bg-surface p-6 text-center lg:col-span-3">
-            <div className="flex h-24 w-24 items-center justify-center rounded-full bg-surface-secondary text-ink">
-              <svg viewBox="0 0 24 24" fill="currentColor" className="h-16 w-16 text-ink" aria-hidden="true">
-                <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
-              </svg>
-            </div>
-            <h1 className="mt-4 text-base font-bold uppercase tracking-wide text-navy">
-              {user?.fullName ?? t("dashboardTitle")}
-            </h1>
-            <p className="mt-1 text-xs text-ink-muted">
-              Role: <span className="font-semibold text-ink">{user?.role ?? "PORTAL"}</span>
-            </p>
-          </div>
-
-          {/* Center Academic / Hostel Details */}
-          <div className="rounded-sm border border-hairline bg-surface p-6 lg:col-span-6">
-            <div className="flex items-center justify-between border-b border-hairline pb-3">
-              <h2 className="text-xl font-normal text-ink">Hostel &amp; Portal Details</h2>
-              <Link
-                href="/dashboard/allocations"
-                className="rounded-sm bg-success px-3 py-1 text-xs font-semibold text-white transition hover:opacity-90"
-              >
-                Manage
-              </Link>
-            </div>
-            <dl className="mt-4 space-y-2.5 text-sm">
-              <div className="flex gap-2">
-                <dt className="text-ink-muted">Academic Year :</dt>
-                <dd className="text-navy">2026-27</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="text-ink-muted">Portal Role :</dt>
-                <dd className="text-navy">{user?.role ?? "Authenticated User"}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="text-ink-muted">Hostel Session :</dt>
-                <dd className="text-navy">2026-ODD Semester</dd>
-              </div>
-              <div className="flex items-center gap-2">
-                <dt className="text-ink-muted">Status :</dt>
-                <dd>
-                  <span className="rounded-full bg-warning px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                    Active
-                  </span>
-                </dd>
-              </div>
-            </dl>
-
-            <h3 className="mt-7 border-b border-hairline pb-2 text-lg font-normal text-warning">
-              Personal Details
-            </h3>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex gap-2">
-                <dt className="text-ink-muted">phone :</dt>
-                <dd className="text-navy">{user?.phone ?? "Not provided"}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="text-ink-muted">email :</dt>
-                <dd className="text-navy">{user?.email ?? "—"}</dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* Right Numbered Timeline Summary */}
-          <div className="rounded-sm border border-hairline bg-surface-secondary/40 p-6 lg:col-span-3">
-            <ol className="space-y-6">
-              <li className="flex items-start gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">
-                  1
-                </span>
-                <div>
-                  <h3 className="text-base font-normal text-warning">Current</h3>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Session: <span className="text-navy">2026-27</span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    Overview: <span className="text-navy">{t("dashboardSubtitle")}</span>
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">
-                  2
-                </span>
-                <div>
-                  <h3 className="text-base font-normal text-warning">Room &amp; Mess</h3>
-                  <Link href="/dashboard/mess" className="mt-1 block text-xs text-navy hover:underline">
-                    View weekly menu &amp; opt-outs
-                  </Link>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">
-                  3
-                </span>
-                <div>
-                  <h3 className="text-base font-normal text-warning">Fees &amp; Gate Pass</h3>
-                  <Link href="/dashboard/fees" className="mt-1 block text-xs text-navy hover:underline">
-                    Check invoices &amp; receipts
-                  </Link>
-                </div>
-              </li>
-            </ol>
-          </div>
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            {now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-ink">
+            {greeting}
+            {firstName ? `, ${firstName}` : ""}
+          </h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            Here is your hostel at a glance — live occupancy, movement, revenue
+            and service levels.
+          </p>
         </div>
+        <div className="flex items-center gap-2">
+          <span className="hidden items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-medium text-success sm:inline-flex">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-success animate-live-pulse"
+            />
+            Live · auto-refresh 30s
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={refreshing}
+            onClick={handleRefresh}
+          >
+            <RefreshCw aria-hidden="true" className="h-4 w-4" />
+            Refresh
+          </Button>
+        </div>
+      </header>
+
+      {/* KPI row */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {showOccupancy ? <OccupancyStats /> : null}
+        {showFeesKpis ? <FeeStats /> : null}
+        {showGeneric ? <GenericStats /> : null}
       </div>
-    </main>
+
+      {/* Mid row: block occupancy · revenue · movement */}
+      {showMidRow ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {showOccupancy ? <BlockOccupancy /> : null}
+          {showAnalytics ? <RevenueCard role={role} /> : null}
+          {showMovement && user ? (
+            <MovementPanel role={role} currentUserId={user.id} />
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Feed row: mess trend · complaints · activity */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {showAnalytics ? <MessTrendCard /> : null}
+        {can("complaints:read") ? <ComplaintsCard /> : null}
+        {can("audit-logs:read") ? <ActivityFeed /> : null}
+      </div>
+
+      {/* Notices · invoices · profile */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {can("notices:read") ? <NoticesCard /> : null}
+        {can("fee-invoices:read") ? <InvoicesCard /> : null}
+        {user ? <ProfileCard user={user} /> : null}
+      </div>
+
+      <QuickActions role={role} />
+    </div>
   );
 }
